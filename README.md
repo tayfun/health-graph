@@ -89,3 +89,4 @@ uv run uvicorn api.app:app
 | `HG_RAW_DIR` | Where unchanged source responses are stored | `data/raw` |
 | `ANTHROPIC_API_KEY` | Claude API key for triage and extraction | none |
 | `HG_TRIAGE_MODEL`, `HG_EXTRACT_MODEL` | Models used | `claude-haiku-5-5`, `claude-opus-5-5` |
+| `HG_LLM_WORKERS` | Model calls run at once in triage and extract | `8` |

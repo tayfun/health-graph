@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import sys
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Any
 
 from surrealdb import Surreal
@@ -36,20 +40,43 @@ def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, A
     return stats
 
 
+# Model calls run in parallel; database writes stay on the calling thread.
+LLM_WORKERS = int(os.environ.get("HG_LLM_WORKERS", "8"))
+
+
+def _ask_all(step: str, items: list[dict[str, Any]],
+             ask: Callable[[dict[str, Any]], Any]) -> Iterator[tuple[dict[str, Any], Future]]:
+    """Run ask on each item in a thread pool and yield (item, future) as each finishes,
+    printing progress to stderr."""
+    pool = ThreadPoolExecutor(max_workers=LLM_WORKERS)
+    try:
+        futures = {pool.submit(ask, item): item for item in items}
+        for done, future in enumerate(as_completed(futures), 1):
+            print(f"{step}: {done}/{len(items)}", file=sys.stderr, flush=True)
+            yield futures[future], future
+    finally:
+        # On Ctrl-C or an error, drop queued calls instead of waiting for them.
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def triage(db: Surreal, llm, limit: int = 100) -> dict[str, int]:
     """Decide which pending studies report an intervention-outcome finding."""
     stats = {"relevant": 0, "irrelevant": 0, "skipped": 0}
+    to_ask = []
     for study in repo.studies_by_triage(db, "pending", limit):
         # A registered trial with no posted results has nothing to extract yet.
         if study["source"] == "ctgov" and not study.get("has_results") or not study.get("abstract"):
-            verdict = "irrelevant"
+            repo.set_triage(db, study["id"], "irrelevant")
+            stats["irrelevant"] += 1
         else:
-            try:
-                relevant = llm.triage(study["title"], study["abstract"]).relevant
-            except Declined:
-                stats["skipped"] += 1
-                continue
-            verdict = "relevant" if relevant else "irrelevant"
+            to_ask.append(study)
+    for study, answer in _ask_all("triage", to_ask,
+                                  lambda s: llm.triage(s["title"], s["abstract"])):
+        try:
+            verdict = "relevant" if answer.result().relevant else "irrelevant"
+        except Declined:
+            stats["skipped"] += 1
+            continue
         repo.set_triage(db, study["id"], verdict)
         stats[verdict] += 1
     return stats
@@ -61,9 +88,11 @@ def extract(db: Surreal, llm, limit: int = 100) -> dict[str, int]:
     conditions = Linker(db, "condition")
     names = [row["name"] for row in repo.list_terms(db, "intervention")]
     stats = {"studies": 0, "claims": 0, "dropped": 0, "skipped": 0}
-    for study in repo.studies_to_extract(db, limit):
+    studies = repo.studies_to_extract(db, limit)
+    for study, answer in _ask_all("extract", studies,
+                                  lambda s: llm.extract(s["title"], s.get("abstract"), names)):
         try:
-            result = llm.extract(study["title"], study.get("abstract"), names)
+            result = answer.result()
         except Declined:
             stats["skipped"] += 1
             continue
