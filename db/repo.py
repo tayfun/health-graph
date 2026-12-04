@@ -137,8 +137,16 @@ def set_triage(db: Surreal, study_id: RecordID, triage: str) -> None:
     _one(db, "UPDATE $id SET triage = $t", {"id": study_id, "t": triage})
 
 
-def mark_extracted(db: Surreal, study_id: RecordID) -> None:
-    _one(db, "UPDATE $id SET extracted_at = time::now()", {"id": study_id})
+def mark_extracted(db: Surreal, study_id: RecordID, design: str | None = None,
+                   sample_size: int | None = None) -> None:
+    """Record that extraction ran. Design and sample size only fill gaps."""
+    _one(
+        db,
+        """UPDATE $id SET extracted_at = time::now(),
+               design = design ?? $design ?? NONE,
+               sample_size = sample_size ?? $n ?? NONE""",
+        {"id": study_id, "design": design, "n": sample_size},
+    )
 
 
 # -- claims -------------------------------------------------------------------

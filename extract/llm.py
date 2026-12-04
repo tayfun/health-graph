@@ -1,0 +1,62 @@
+"""Claude API calls for triage and extraction."""
+
+from __future__ import annotations
+
+import os
+
+import anthropic
+
+from extract import prompts
+from extract.schema import Extraction, Triage
+
+TRIAGE_MODEL = os.environ.get("HG_TRIAGE_MODEL", "claude-haiku-5-5")
+EXTRACT_MODEL = os.environ.get("HG_EXTRACT_MODEL", "claude-opus-5-5")
+
+
+class Declined(Exception):
+    """The model stopped without a usable answer (refusal or truncated output)."""
+
+
+class Claude:
+    """Thin wrapper so the pipeline can be tested with a fake."""
+
+    def __init__(self) -> None:
+        self.client = anthropic.Anthropic()
+
+    @property
+    def extractor(self) -> str:
+        return f"{EXTRACT_MODEL}/{prompts.VERSION}"
+
+    def triage(self, title: str, abstract: str | None) -> Triage:
+        response = self.client.messages.parse(
+            model=TRIAGE_MODEL,
+            max_tokens=1024,
+            output_config={"effort": "low"},
+            system=prompts.TRIAGE_SYSTEM,
+            messages=[{"role": "user", "content": prompts.study_text(title, abstract)}],
+            output_format=Triage,
+        )
+        return _parsed(response)
+
+    def extract(self, title: str, abstract: str | None, interventions: list[str]) -> Extraction:
+        response = self.client.beta.messages.parse(
+            model=EXTRACT_MODEL,
+            max_tokens=16000,
+            output_config={"effort": "medium"},
+            # If the model declines a request, the API re-runs it on a fallback model.
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            system=prompts.EXTRACT_SYSTEM,
+            messages=[{
+                "role": "user",
+                "content": prompts.extract_user(title, abstract, interventions),
+            }],
+            output_format=Extraction,
+        )
+        return _parsed(response)
+
+
+def _parsed(response):
+    if response.stop_reason in ("refusal", "max_tokens") or response.parsed_output is None:
+        raise Declined(response.stop_reason)
+    return response.parsed_output

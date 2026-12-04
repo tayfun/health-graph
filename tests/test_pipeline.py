@@ -1,0 +1,105 @@
+"""End-to-end pipeline run on the embedded database with a stand-in for the model."""
+
+from db import repo
+from extract.llm import Declined
+from extract.schema import ExtractedClaim, Extraction, Triage
+from extract.validate import quote_in_text
+from ontology import seed
+from pipelines import steps
+
+ABSTRACT = (
+    "BACKGROUND: Herpes zoster may be linked to dementia.\n"
+    "RESULTS: Receiving the zoster vaccine reduced the probability of a new dementia "
+    "diagnosis over a follow-up period of seven years by 3.5 percentage points.\n"
+    "Creatine had no effect on blood pressure."
+)
+
+
+def make_claim(**changes):
+    base = dict(
+        intervention="Herpes zoster vaccine", condition="dementia", relation="prevention",
+        direction="beneficial",
+        quote="Receiving the zoster vaccine reduced the probability of a new dementia\n"
+              "diagnosis over a follow-up period of seven years by 3.5 percentage points.",
+        outcome="new dementia diagnosis", population=None, dose=None, effect_measure="RD",
+        effect_value=-3.5, ci_low=None, ci_high=None, p_value=7.0, confidence=1.4,
+    )
+    return ExtractedClaim(**{**base, **changes})
+
+
+class FakeLLM:
+    extractor = "fake/v0"
+
+    def triage(self, title, abstract):
+        if "refuse" in title:
+            raise Declined("refusal")
+        return Triage(relevant="survey" not in title, reason="test")
+
+    def extract(self, title, abstract, interventions):
+        assert "Creatine" in interventions
+        return Extraction(design="natural_experiment", sample_size=280000, claims=[
+            make_claim(),
+            make_claim(intervention="Aspirin"),                       # not tracked
+            make_claim(quote="The vaccine prevents dementia in everyone."),  # invented
+            make_claim(intervention="creatine supplementation", condition="High blood pressure",
+                       direction="no_effect", relation="treatment",
+                       quote="Creatine had no effect on blood pressure.", p_value=0.4),
+        ])
+
+
+def study(title, **extra):
+    return {"title": title, "source": "pubmed", "abstract": ABSTRACT, **extra}
+
+
+def test_quote_matching():
+    assert quote_in_text("reduced the  probability of a new\ndementia diagnosis", ABSTRACT)
+    assert quote_in_text('"Creatine had no effect on blood pressure."', ABSTRACT)
+    assert not quote_in_text("reduced the probability of dementia diagnosis", ABSTRACT)
+    assert not quote_in_text("dementia", ABSTRACT)  # too short to be evidence
+
+
+def test_pipeline(db):
+    seed.apply(db)
+    main, _ = repo.upsert_study(db, study("A natural experiment", pmid="1"))
+    repo.upsert_study(db, study("A survey of attitudes", pmid="2"))
+    repo.upsert_study(db, study("Please refuse", pmid="3"))
+    repo.upsert_study(db, {"title": "Registered trial", "source": "ctgov", "nct_id": "NCT1",
+                           "abstract": "Summary.", "has_results": False, "design": "rct"})
+    repo.upsert_study(db, {"title": "No abstract", "source": "medrxiv"})
+
+    llm = FakeLLM()
+    assert steps.triage(db, llm) == {"relevant": 1, "irrelevant": 3, "skipped": 1}
+    assert steps.triage(db, llm) == {"relevant": 0, "irrelevant": 0, "skipped": 1}
+
+    assert steps.extract(db, llm) == {"studies": 1, "claims": 2, "dropped": 2, "skipped": 0}
+    assert steps.extract(db, llm) == {"studies": 0, "claims": 0, "dropped": 0, "skipped": 0}
+
+    row = repo.get_record(db, main)
+    assert row["design"] == "natural_experiment" and row["sample_size"] == 280000
+
+    zoster = repo.search(db, "shingles")["intervention"][0]["id"]
+    dementia = repo.search(db, "dementia")["condition"][0]["id"]
+    (stored,) = repo.claims_for_pair(db, zoster, dementia)
+    assert stored["confidence"] == 1.0 and "p_value" not in stored  # clamped, out of range dropped
+    assert "\n" not in stored["quote"] and stored["extractor"] == "fake/v0"
+    assert stored["study_title"] == "A natural experiment"
+
+    assert steps.aggregate(db) == {"links": 2}
+    assert steps.aggregate(db) == {"links": 2}
+    (link,) = repo.links_for(db, dementia)
+    assert link["evidence_grade"] == "low" and link["direction"] == "beneficial"
+    assert link["design_counts"] == {"natural_experiment": 1}
+    # "High blood pressure" resolved to the seeded Hypertension record via its synonym.
+    names = {l["condition_name"] for l in repo.all_links(db)}
+    assert names == {"Dementia", "Hypertension"}
+
+
+def test_existing_design_is_kept(db):
+    seed.apply(db)
+    sid, _ = repo.upsert_study(db, study("Trial", pmid="1", design="rct", sample_size=40))
+    steps.triage(db, FakeLLM())
+    steps.extract(db, FakeLLM())
+    row = repo.get_record(db, sid)
+    assert row["design"] == "rct" and row["sample_size"] == 40
+    repo.mark_extracted(db, sid)  # no design or size supplied
+    assert repo.get_record(db, sid)["design"] == "rct"
