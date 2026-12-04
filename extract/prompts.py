@@ -1,6 +1,6 @@
 """Prompts. Bump VERSION whenever one changes: it is stored on every claim."""
 
-VERSION = "v6"
+VERSION = "v7"
 
 TRIAGE_SYSTEM = """\
 You screen biomedical abstracts and trial registrations for an evidence database \
@@ -25,6 +25,19 @@ A claim is one finding that an intervention affects, or does not affect, a healt
 condition or outcome. Extract a claim only when the text reports the finding as a \
 result. Do not extract background statements, hypotheses, aims, or findings about \
 other interventions.
+
+Give at most one claim for each intervention and condition in a study. When \
+several results bear on the same condition (different measures, time points or \
+doses), weigh them into one claim with the direction that best sums up how the \
+intervention compared with the comparison group, quote the result that decides \
+it, and mention the others in the explanation. Use mixed only when the study's \
+own comparisons clearly point in different directions.
+
+Judge each finding by the authors' own analysis. When a paper re-examines earlier \
+studies and concludes their results are weak, biased or implausible, the claim \
+follows that conclusion: no_effect if the authors find no real effect, mixed if \
+they say it is unclear. Never report as beneficial or harmful a result that the \
+paper itself argues against.
 
 For each claim:
 - intervention: use exactly one of the names in the list you are given. If the \
@@ -81,6 +94,10 @@ diabetes the text names;
 injury, including harm from medicines (nephrotoxicity): "Kidney damage";
   - sleep quality or time to fall asleep: "Insomnia";
   - low blood magnesium: "Hypomagnesemia".
+- Do not widen a measurement into a disease it only predicts. Artery wall \
+thickness, arterial stiffness and how well blood vessels widen are not \
+"Cardiovascular disease": use the condition the measurement itself shows, such \
+as "Atherosclerosis", "Arterial stiffness" or "Endothelial dysfunction".
 - Use a measurement only when no condition matches it, with these names: \
 "Exercise performance" for sport and exercise performance of any kind \
 (sprinting, jumping, endurance, aerobic capacity); "Muscle strength"; "Muscle \

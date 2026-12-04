@@ -3,9 +3,9 @@
   "cases": [
     {
       "pmid": "42730713",
-      "why": "RCT where only within-group changes differ: pain fell sooner with creatine, but the groups were never compared directly.",
+      "why": "RCT where only within-group changes differ: pain fell sooner with creatine but ended the same, and the groups were never compared directly. Either reading is a weak hint, in one claim.",
       "findings": [
-        {"intervention": "Creatine", "condition": ["Patellar tendinopathy", "Tendinopathy"], "direction": ["beneficial"], "weak": true},
+        {"intervention": "Creatine", "condition": ["Patellar tendinopathy", "Tendinopathy"], "direction": ["beneficial", "no_effect"], "weak": true},
         {"intervention": "Creatine", "condition": ["Muscle strength"], "direction": ["no_effect"], "required": false},
         {"intervention": "Creatine", "condition": ["Exercise performance"], "direction": ["beneficial", "no_effect"], "weak": true, "required": false}
       ]
@@ -28,7 +28,7 @@
         {"intervention": "Magnesium", "condition": ["Endothelial dysfunction"], "direction": ["no_effect", "mixed", "beneficial"], "required": false},
         {"intervention": "Magnesium", "condition": ["Arterial stiffness"], "direction": ["no_effect"], "required": false}
       ],
-      "not": ["Blood pressure", "Systolic blood pressure", "Serum magnesium"]
+      "not": ["Blood pressure", "Systolic blood pressure", "Serum magnesium", "Cardiovascular disease"]
     },
     {
       "pmid": "43050022",
