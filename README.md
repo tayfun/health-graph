@@ -24,6 +24,68 @@ Health Graph shows what the evidence says and how strong it is. It does not make
 
 ## Status
 
-The project is at the planning stage. The first milestone is a thin end-to-end slice covering PubMed and ClinicalTrials.gov for three seed interventions: the shingles vaccine, magnesium and creatine.
+The first milestone is built end to end for three seed interventions: the shingles vaccine, magnesium and creatine.
 
-See [PLAN.md](PLAN.md) for the architecture, data model and build plan.
+- Ingestion from PubMed and ClinicalTrials.gov works and has loaded studies into the hosted database.
+- Triage, claim extraction, evidence scoring, the API and the search page are built and tested with a stand-in for the language model.
+- Triage and extraction have not yet been run with a real model, so the hosted database has studies but no claims or links.
+
+See [PLAN.md](PLAN.md) for the architecture, data model and what comes next.
+
+## Running it
+
+You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or later.
+
+```bash
+uv sync
+```
+
+```bash
+uv run pytest
+```
+
+By default the pipeline uses an embedded SurrealDB file at `data/health-graph.db`, so no database server is needed. Each step is safe to re-run.
+
+```bash
+uv run python -m pipelines.run schema
+```
+
+```bash
+uv run python -m pipelines.run seed
+```
+
+```bash
+uv run python -m pipelines.run ingest --limit 50
+```
+
+Triage and extraction call the Claude API and need `ANTHROPIC_API_KEY` to be set.
+
+```bash
+uv run python -m pipelines.run triage --limit 100
+```
+
+```bash
+uv run python -m pipelines.run extract --limit 100
+```
+
+```bash
+uv run python -m pipelines.run aggregate
+```
+
+Then start the API and search page at http://localhost:8000:
+
+```bash
+uv run uvicorn api.app:app
+```
+
+### Configuration
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `HG_DB_URL` | `mem://`, `file://path` or `wss://host/rpc` | `file://data/health-graph.db` |
+| `HG_DB_NAMESPACE`, `HG_DB_DATABASE` | Namespace and database | `health_graph`, `main` |
+| `HG_DB_USER`, `HG_DB_PASS` | Database user for a hosted instance | none |
+| `HG_DB_TOKEN` | Bearer token, as an alternative to a user | none |
+| `HG_RAW_DIR` | Where unchanged source responses are stored | `data/raw` |
+| `ANTHROPIC_API_KEY` | Claude API key for triage and extraction | none |
+| `HG_TRIAGE_MODEL`, `HG_EXTRACT_MODEL` | Models used | `claude-haiku-5-5`, `claude-opus-5-5` |

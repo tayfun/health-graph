@@ -45,7 +45,7 @@ The Link record is what makes early-stage discoveries findable. The shingles vac
 - **Database**: SurrealDB 4, which covers documents, graph edges, vector search (HNSW) and full-text search in one engine. See [Database](#database) below.
 - **Raw storage**: object storage or the local disk.
 - **Orchestration**: Dagster or Prefect; plain cron is enough to start.
-- **App**: FastAPI with a Next.js frontend.
+- **App**: FastAPI. The first milestone serves a single static search page from `web/`; a Next.js frontend can replace it when the UI needs more.
 
 ## Database
 
@@ -57,7 +57,8 @@ We use SurrealDB 4 (4.0.2 was the latest release when this was written).
 - **Local development and tests**: use the embedded in-memory or file-backed mode from the Python SDK, so no database server is needed.
 - **Aggregation**: Link records are recomputed from claims by a pipeline step and stored, not calculated at query time.
 - **Hosted instance**: a free SurrealDB Cloud instance named `health-graph` runs version 4.0.2 in AWS Ireland (`aws-euw1`), with 0.25 CPU, 512 MB memory and 1 GB storage. It is enough for the first milestone and will need a paid tier as the corpus grows.
-- **To verify when we start building**: that the Python SDK (`surrealdb` 3.0.0 on PyPI when this was written) supports a SurrealDB 4 server and embedded mode.
+- **SDK compatibility**: the Python SDK (`surrealdb` 3.0.0) works against the SurrealDB 4 server, and its embedded engine accepts the same schema file. Tests run on the embedded engine.
+- **Search**: full-text indexes cover intervention and condition names and synonyms. There is no vector index yet, because no embedding model has been chosen.
 
 Why not Postgres with pgvector: it is the more mature option and stronger at aggregation, but SurrealDB fits the graph model more directly and needs no extensions. The data-access layer keeps the choice reversible.
 
@@ -85,10 +86,37 @@ health-graph/
 
 ## First milestone
 
-Build one thin vertical slice before adding more sources:
+One thin vertical slice, before adding more sources:
 
 - Sources: PubMed and ClinicalTrials.gov only.
 - Seed interventions: zoster (shingles) vaccine, magnesium and creatine.
 - Scope: ingest, extract claims, aggregate into links, and show them on a basic search page.
 
-This tests the claim schema and extraction quality end to end.
+### Status
+
+| Part | State |
+|---|---|
+| Schema (`db/schema.surql`) | Applied to the hosted instance |
+| Data-access layer (`db/`) | Built and tested |
+| PubMed and ClinicalTrials.gov ingesters (`ingest/`) | Built, tested and run against the live APIs |
+| Seeds and entity linking (`ontology/`) | Built and tested; 3 interventions and 18 conditions seeded |
+| Triage and extraction (`extract/`) | Built and tested with a stand-in model; not yet run with a real model |
+| Evidence scoring (`scoring/`) | Built and tested |
+| API and search page (`api/`, `web/`) | Built and tested |
+| Orchestration (`pipelines/`) | A command line that runs each step; no scheduler yet |
+| Gold set (`evals/`) | Not started |
+
+### How the slice works
+
+- **Triage** uses a small model to decide whether a study reports an intervention–outcome finding. Registered trials with no posted results are skipped without a model call.
+- **Extraction** uses a stronger model with a structured output schema. A claim is stored only if its quote appears verbatim in the study text and its intervention is one we track. Conditions are created on demand and matched to existing ones by name and synonym.
+- **Scoring** grades each link by the best kind of evidence behind it: high, moderate, low, very low or preclinical. Preprints cannot lift a link into the top grades, disagreement between studies caps it, and retracted studies are ignored. This is a transparent heuristic, not a formal GRADE assessment.
+- **Emerging** means a link has recent studies, is not yet graded high, and is either new in the last three years or mostly recent.
+
+### Next steps
+
+1. Run triage and extraction with a real model and review the output.
+2. Build the gold set of about 100 hand-labelled abstracts and measure extraction accuracy.
+3. Tighten the ClinicalTrials.gov search, which returns many loosely related trials.
+4. Add a long-lived database user for the pipeline, and a scheduler.
+5. Add more sources (Europe PMC, medRxiv, OpenAlex, Crossref retractions) and more interventions, including peptides.
