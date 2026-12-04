@@ -48,11 +48,32 @@ def test_disagreement_and_preprints_cap_the_grade():
     assert within_study["direction"] == "mixed"
 
 
-def test_direction_needs_agreement():
-    rows = [claim(s, "cohort") for s in "abc"] + [claim("d", "cohort", "no_effect")]
-    assert one(rows)["direction"] == "beneficial"  # 3 of 4
+def test_most_studies_decide_the_direction():
     rows = [claim(s, "cohort") for s in "ab"] + [claim("d", "cohort", "no_effect")]
-    assert one(rows)["direction"] == "mixed"  # 2 of 3
+    link = one(rows)
+    assert link["direction"] == "beneficial"  # 2 of 3
+    assert link["tally"] == {"beneficial": 2, "no_effect": 1}
+    tie = [claim("a", "cohort"), claim("b", "cohort", "no_effect")]
+    assert one(tie)["direction"] == "mixed"
+
+
+def test_top_grade_needs_strong_agreement():
+    agree = [claim("m", "meta_analysis")] + [claim(s, "rct") for s in "ab"]
+    assert one(agree)["evidence_grade"] == "high"
+    split = agree + [claim("d", "rct", "no_effect")]  # 3 of 4 agree
+    assert (one(split)["direction"], one(split)["evidence_grade"]) == ("beneficial", "high")
+    split += [claim("e", "rct", "no_effect")]  # 3 of 5
+    assert (one(split)["direction"], one(split)["evidence_grade"]) == ("beneficial", "moderate")
+
+
+def test_weak_hints_do_not_vote_against_firm_findings():
+    # Like creatine and cognitive function: 4 found it helped, 1 no difference and one
+    # weak hint of mixed results.
+    rows = ([claim(s, "rct") for s in "abcd"] + [claim("e", "rct", "no_effect")]
+            + [claim("f", "rct", "mixed", confidence=0.4)])
+    link = one(rows)
+    assert link["direction"] == "beneficial"
+    assert link["tally"] == {"beneficial": 4, "no_effect": 1, "mixed": 1}
 
 
 def test_retracted_studies_are_ignored():

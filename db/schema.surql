@@ -195,6 +195,8 @@ DEFINE FIELD OVERWRITE direction ON TABLE link
     TYPE 'beneficial' | 'harmful' | 'no_effect' | 'mixed';
 DEFINE FIELD OVERWRITE claim_count ON TABLE link TYPE int ASSERT $value >= 0;
 DEFINE FIELD OVERWRITE study_count ON TABLE link TYPE int ASSERT $value >= 0;
+-- Study counts keyed by the direction each study found, e.g. { beneficial: 4, mixed: 1 }.
+DEFINE FIELD OVERWRITE tally ON TABLE link TYPE option<object> FLEXIBLE;
 -- Study counts keyed by study design, e.g. { rct: 2, cohort: 5 }.
 DEFINE FIELD OVERWRITE design_counts ON TABLE link TYPE object FLEXIBLE DEFAULT {};
 DEFINE FIELD OVERWRITE first_seen ON TABLE link TYPE option<datetime>;

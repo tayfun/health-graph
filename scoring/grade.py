@@ -16,7 +16,8 @@ PRECLINICAL = {"animal", "in_vitro"}
 
 RECENT = timedelta(days=365)
 NEW_LINK = timedelta(days=3 * 365)
-# Share of studies that must agree for a link to have a single direction.
+# A link takes the direction most of its studies found. To reach the top grade, at
+# least this share of them must agree.
 AGREEMENT = 0.7
 # Claims at or below this extraction confidence are weak hints, such as a change in
 # one group that the study never compared with the other group.
@@ -46,11 +47,14 @@ def _link(intervention, condition, rows: list[dict], now: datetime) -> dict[str,
     design_counts = Counter(s.get("design") or "unknown" for s in studies.values())
     # A study's firm findings decide its direction; its weak hints only when it has
     # nothing firmer to say about this pair.
-    direction = _direction([_study_direction(firm.get(s) or weak[s]) for s in studies])
+    per_study = {s: _study_direction(firm.get(s) or weak[s]) for s in studies}
+    # Studies with only weak hints vote only when no study has a firm finding.
+    voters = [d for s, d in per_study.items() if s in firm] or list(per_study.values())
+    direction, agreement = _direction(voters)
     dates = [s["published_at"] for s in studies.values() if s.get("published_at")]
     recent = sum(1 for d in dates if now - d <= RECENT)
     # Weak hints cannot raise the grade, whatever the design of the study.
-    grade = _grade([studies[s] for s in firm], direction) if firm else (
+    grade = _grade([studies[s] for s in firm], agreement >= AGREEMENT) if firm else (
         "preclinical" if all(s.get("design") in PRECLINICAL for s in studies.values())
         else "very_low")
     first_seen = min(dates) if dates else None
@@ -62,6 +66,8 @@ def _link(intervention, condition, rows: list[dict], now: datetime) -> dict[str,
         "direction": direction,
         "claim_count": len(rows),
         "study_count": len(studies),
+        # How many studies found each direction, as shown on each study's card.
+        "tally": dict(Counter(per_study.values())),
         "design_counts": dict(design_counts),
         "first_seen": first_seen,
         "last_seen": max(dates) if dates else None,
@@ -76,18 +82,20 @@ def _study_direction(directions: list[str]) -> str:
     return directions[0] if len(set(directions)) == 1 else "mixed"
 
 
-def _direction(per_study: list[str]) -> str:
+def _direction(per_study: list[str]) -> tuple[str, float]:
+    """The direction most studies found, and the share that found it. Without a
+    majority, or when most studies themselves found mixed results, it is mixed."""
     top, count = Counter(per_study).most_common(1)[0]
-    return top if count / len(per_study) >= AGREEMENT else "mixed"
+    share = count / len(per_study)
+    return (top if share > 0.5 else "mixed"), (share if top != "mixed" else 0.0)
 
 
-def _grade(studies: list[dict], direction: str) -> str:
+def _grade(studies: list[dict], consistent: bool) -> str:
     # Preprints are not peer reviewed, so they cannot lift a link into the top grades.
     reviewed = Counter(s.get("design") for s in studies if not s.get("is_preprint"))
     every = Counter(s.get("design") for s in studies)
     synthesis = sum(reviewed[d] for d in SYNTHESIS)
     observational = sum(every[d] for d in OBSERVATIONAL)
-    consistent = direction != "mixed"
 
     if all(d in PRECLINICAL for d in every):
         return "preclinical"

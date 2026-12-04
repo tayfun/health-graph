@@ -261,7 +261,7 @@ const HELP = {
   arrow: {
     title: "What the arrow means",
     body: ["Read it like a sentence, from left to right: the intervention, then what it did, then the condition.",
-           "The words on the arrow say what the studies found: it may help, it may be bad, it made no difference, or the studies disagree.",
+           "The words on the arrow say what most of the studies found: it may help, it may be bad, or it made no difference. If no answer is found by more than half of them, it says the studies disagree.",
            "“May” is there because one study can be wrong. Check how sure we are, too."],
   },
   sure: {
@@ -459,15 +459,36 @@ function doing(name, kind) {
   return `taking ${n}`;
 }
 
+// How the studies split, e.g. "4 of 6 studies found it helped, 1 found no difference
+// and 1 found mixed results."
+const SPLIT = {
+  beneficial: "found it helped", harmful: "found it harmed",
+  no_effect: "found no difference", mixed: "found mixed results",
+};
+
+function tallyText(link) {
+  const tally = link.tally || {};
+  const total = Object.values(tally).reduce((a, b) => a + b, 0);
+  if (total < 2) return "";
+  const order = Object.keys(SPLIT).sort((a, b) =>
+    (b === link.direction) - (a === link.direction) || (tally[b] || 0) - (tally[a] || 0));
+  const parts = order.filter(d => tally[d]).map(d => `${tally[d]} ${SPLIT[d]}`);
+  if (parts.length === 1) return ` All ${total} studies ${SPLIT[order[0]]}.`;
+  parts[0] = parts[0].replace(/^(\d+)/, `$1 of ${total} studies`);
+  return ` ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}.`;
+}
+
 function sentence(link) {
   const what = doing(link.intervention_name, link.intervention_kind);
   const c = inSentence(link.condition_name);
+  const split = Object.keys(link.tally || {}).length > 1;
+  const most = split ? "Most studies" : "Studies";
   return {
-    beneficial: `Studies suggest that ${what} may help with ${c}.`,
-    harmful: `Studies suggest that ${what} may make ${c} worse or more likely.`,
-    no_effect: `Studies found that ${what} made no clear difference to ${c}.`,
+    beneficial: `${most} suggest that ${what} may help with ${c}.`,
+    harmful: `${most} suggest that ${what} may make ${c} worse or more likely.`,
+    no_effect: `${most} found that ${what} made no clear difference to ${c}.`,
     mixed: `Studies disagree about whether ${what} helps with ${c}.`,
-  }[link.direction];
+  }[link.direction] + tallyText(link);
 }
 
 function legend() {
