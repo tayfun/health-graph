@@ -151,6 +151,8 @@
   }
   .label { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-top: 10px; }
   .numbers { display: flex; gap: 8px; align-items: center; }
+  .measured-list { margin-top: 10px; }
+  .measured-list .measured { margin-bottom: 6px; }
   footer {
     margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
     color: var(--muted); font-size: 0.9rem;
@@ -577,27 +579,53 @@ function numbers(claim) {
   return el("div", { class: "numbers small muted" }, `The numbers: ${text}`, helpButton("numbers"));
 }
 
-function claimCard(claim) {
+// One card per study. A study can report several findings for the same pair, such as
+// upper-body and lower-body strength, often in the same sentence: list each thing it
+// measured with its own result, and show each quote once.
+function studyCard(findings) {
+  const first = findings[0];
+  const distinct = values => [...new Set(values.filter(Boolean))];
+  const directions = distinct(findings.map(f => f.direction));
+  const relations = distinct(findings.map(f => f.relation));
+  const measured = findings.map(f => el("li", { class: "measured" },
+    el("div", {},
+      findings.length > 1 && el("span", { class: `dir-${f.direction}`, style: "font-weight: 600" }, `${FOUND[f.direction]}: `),
+      el("span", { class: "muted" }, "What was measured: "), f.outcome || "not stated"),
+    numbers(f)));
   return el("li", { class: "card" },
     el("div", { class: "row" },
-      el("span", { class: `title dir-${claim.direction}` }, FOUND[claim.direction])),
+      el("span", { class: `title dir-${directions.length === 1 ? directions[0] : "mixed"}` },
+        directions.length === 1 ? FOUND[directions[0]] : FOUND.mixed),
+      findings.length > 1 && el("span", { class: "muted small" }, `${findings.length} things measured`)),
     el("div", { class: "row", style: "margin-top: 6px" },
-      el("span", { class: "tag" }, RELATIONS[claim.relation] || claim.relation), helpButton("relation", "what the study was checking"),
-      el("span", { class: "tag" }, DESIGNS[claim.design || "unknown"]), helpButton("design", "kind of study"),
-      claim.sample_size != null && [el("span", { class: "tag" }, plural(claim.sample_size, "person", "people")), helpButton("people")],
-      claim.is_preprint && [el("span", { class: "tag emerging" }, "Not checked by other scientists yet"), helpButton("preprint")]),
+      relations.map(r => el("span", { class: "tag" }, RELATIONS[r] || r)), helpButton("relation", "what the study was checking"),
+      el("span", { class: "tag" }, DESIGNS[first.design || "unknown"]), helpButton("design", "kind of study"),
+      first.sample_size != null && [el("span", { class: "tag" }, plural(first.sample_size, "person", "people")), helpButton("people")],
+      first.is_preprint && [el("span", { class: "tag emerging" }, "Not checked by other scientists yet"), helpButton("preprint")]),
+    el("ul", { class: "plain measured-list" }, measured),
     el("div", { class: "label" }, "In the study's own words"),
-    el("blockquote", {}, claim.quote),
-    claim.population && el("div", { class: "small" }, el("span", { class: "muted" }, "Who was studied: "), claim.population),
-    claim.dose && el("div", { class: "small" }, el("span", { class: "muted" }, "How much: "), claim.dose),
-    numbers(claim),
+    distinct(findings.map(f => f.quote)).map(quote => el("blockquote", {}, quote)),
+    distinct(findings.map(f => f.population)).map(text =>
+      el("div", { class: "small" }, el("span", { class: "muted" }, "Who was studied: "), text)),
+    distinct(findings.map(f => f.dose)).map(text =>
+      el("div", { class: "small" }, el("span", { class: "muted" }, "How much: "), text)),
     el("div", { class: "small", style: "margin-top: 8px" },
       el("span", { class: "muted" }, "Read the study: "),
-      claim.study_url
-        ? el("a", { href: claim.study_url, rel: "noopener", target: "_blank" }, claim.study_title)
-        : claim.study_title,
+      first.study_url
+        ? el("a", { href: first.study_url, rel: "noopener", target: "_blank" }, first.study_title)
+        : first.study_title,
       el("span", { class: "muted" },
-        [claim.journal, claim.published_at && claim.published_at.slice(0, 4)].filter(Boolean).map(t => ` · ${t}`).join(""))));
+        [first.journal, first.published_at && first.published_at.slice(0, 4)].filter(Boolean).map(t => ` · ${t}`).join(""))));
+}
+
+function byStudy(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = JSON.stringify(row.study);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  return [...groups.values()];
 }
 
 async function claims(intervention, condition) {
@@ -626,7 +654,7 @@ async function claims(intervention, condition) {
     el("h3", {}, "What are these?"),
     el("div", { class: "explain" }, explainer(i, "intervention"), explainer(c, "condition")),
     el("h3", { class: "row" }, "What each study found", helpButton("study")),
-    rows.length ? el("ul", { class: "plain" }, rows.map(claimCard))
+    rows.length ? el("ul", { class: "plain" }, byStudy(rows).map(studyCard))
       : el("p", { class: "muted" }, "We haven't found any studies about this pair yet."));
 }
 
