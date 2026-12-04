@@ -1,0 +1,80 @@
+# Health Graph: plan
+
+Health Graph links health conditions to potential interventions (drugs, vaccines, peptides, supplements and foods) by extracting claims from published research and making them easy to discover.
+
+The core of the project is an **evidence graph**, not a crawler. Every record is a claim that "intervention X affects condition Y", tied to the exact passage in a study that supports it. Everything else is built around that record.
+
+## Data sources: use APIs, not scraping
+
+Most journal sites prohibit crawling, and the open sources cover almost everything.
+
+| Source | What it gives us |
+|---|---|
+| PubMed (E-utilities) / Europe PMC | Abstracts and metadata for nearly all biomedical papers |
+| PMC Open Access subset | Legally reusable full text |
+| OpenAlex | Citation graph, for citation counts and trend detection |
+| ClinicalTrials.gov API | Registered trials, including ones in progress, which is an early signal |
+| medRxiv / bioRxiv | Preprints, the earliest signal, flagged as not peer-reviewed |
+| openFDA / DailyMed | Drug labels and adverse events |
+| NIH Office of Dietary Supplements / DSLD | Supplement fact sheets and ingredients |
+| Crossref (includes Retraction Watch) | Retraction status |
+
+## Pipeline
+
+1. **Ingest**: pull from each source on a schedule and store the raw responses unchanged, so extraction can be re-run later without re-fetching.
+2. **Normalise and deduplicate**: merge the same paper across sources by DOI or PMID.
+3. **Triage**: use a cheap classifier or small LLM to decide whether a paper reports an intervention–outcome relationship at all.
+4. **Extract**: use a stronger LLM to produce a structured claim: intervention, condition, direction of effect, effect size, study type, sample size, population, dose and a verbatim supporting quote.
+5. **Link entities**: map names to standard IDs: RxNorm for drugs, MeSH/MONDO for conditions, ChEBI/DSLD for supplements. Peptides such as BPC-157 are poorly covered, so we curate our own dictionary of synonyms.
+6. **Aggregate**: roll claims up into one record per intervention–condition pair, with an evidence score and a trend.
+7. **Serve**: search and browse over the pairs, drilling down to the claims and their quotes.
+
+## Data model
+
+- **Intervention**: type (drug, vaccine, peptide, supplement or food), canonical ID, synonyms.
+- **Condition**: canonical ID, synonyms, parent conditions.
+- **Study**: design (meta-analysis, RCT, cohort, natural experiment, animal, in vitro), sample size, date, preprint and retraction flags.
+- **Claim**: links a study to an intervention and a condition, with direction, effect size, dose, population, quote and extraction confidence.
+- **Link**: the aggregate per intervention–condition pair, with an evidence grade, study counts by design, first-seen date and publication velocity.
+
+The Link record is what makes early-stage discoveries findable. The shingles vaccine–Alzheimer's link, for example, shows up as a few recent, large natural-experiment studies with rising velocity and no RCTs yet. That supports an "emerging" view separate from an "established" one.
+
+## Stack
+
+- **Language**: Python for the pipeline, since the biomedical tooling lives there.
+- **Database**: Postgres with pgvector, which covers relational data, graph-style joins and semantic search. A graph database is not needed at this scale.
+- **Raw storage**: object storage or the local disk.
+- **Orchestration**: Dagster or Prefect; plain cron is enough to start.
+- **App**: FastAPI with a Next.js frontend.
+
+## Project layout
+
+```
+health-graph/
+  ingest/        # one module per source (pubmed, ctgov, medrxiv, openfda…)
+  normalize/     # dedup, study-design classification
+  extract/       # LLM prompts, claim schema, validation
+  ontology/      # entity linking, peptide/supplement dictionaries
+  scoring/       # evidence grading, trend detection
+  db/            # schema, migrations
+  api/           # FastAPI
+  web/           # frontend
+  evals/         # hand-labelled gold set for extraction accuracy
+  pipelines/     # orchestration definitions
+```
+
+## Risks to design for early
+
+- **Extraction accuracy**: build a gold set of about 100 hand-labelled abstracts before scaling, and require every claim to carry its verbatim quote so users can verify it.
+- **Evidence quality**: a mouse study and a meta-analysis must never look equivalent in the UI. Peptides in particular are mostly preclinical.
+- **Framing**: present what the evidence says, with its grade, not recommendations. Include a clear disclaimer that the site is not medical advice.
+
+## First milestone
+
+Build one thin vertical slice before adding more sources:
+
+- Sources: PubMed and ClinicalTrials.gov only.
+- Seed interventions: zoster (shingles) vaccine, magnesium and creatine.
+- Scope: ingest, extract claims, aggregate into links, and show them on a basic search page.
+
+This tests the claim schema and extraction quality end to end.
