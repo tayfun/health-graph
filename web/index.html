@@ -144,6 +144,8 @@
   .lead { margin: 0 0 14px; color: var(--muted); }
   ul.plain { list-style: none; margin: 0; padding: 0; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 16px; }
+  .pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 20px; }
+  .pager .button:disabled { opacity: 0.45; cursor: default; }
   .toolbar input, .toolbar select {
     height: 38px; padding: 0 12px; font: inherit; font-size: 0.95rem; color: inherit;
     background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px;
@@ -711,25 +713,6 @@ function firstFew(nodes, few, wrap, label) {
   return [box, button];
 }
 
-// Findings and distinct studies per intervention or condition, for sorting and counts.
-function tallies(links, studies) {
-  const count = {};
-  const entry = key => count[key] = count[key] || { findings: 0, studies: 0, seen: new Set() };
-  for (const link of links) {
-    entry(link.intervention).findings += 1;
-    entry(link.condition).findings += 1;
-  }
-  for (const study of studies) {
-    for (const f of study.findings) {
-      for (const key of [f.intervention, f.condition]) {
-        const c = entry(key);
-        if (!c.seen.has(study.id)) { c.seen.add(study.id); c.studies += 1; }
-      }
-    }
-  }
-  return count;
-}
-
 function pageHead(title, lead, crumbs = []) {
   return el("div", { class: "page-head" },
     crumbs.length ? el("nav", { class: "crumbs", "aria-label": "Breadcrumb" },
@@ -748,10 +731,10 @@ function sectionHead(title, href, linkText, help) {
 function emptyBox(text) { return el("div", { class: "empty" }, text); }
 
 async function home() {
-  const [terms, emerging, all, stats, studies] = await Promise.all([
-    api("/api/terms"), api("/api/links?emerging=true"), api("/api/links"), api("/api/stats"), api("/api/studies"),
+  const [terms, emerging, stats, counts] = await Promise.all([
+    api("/api/terms"), api("/api/links?emerging=true"), api("/api/stats"), api("/api/counts"),
   ]);
-  const count = tallies(all, studies);
+  const count = counts.condition;
   const popular = [...terms.condition].filter(c => count[c.id])
     .sort((a, b) => count[b.id].studies - count[a.id].studies || a.name.localeCompare(b.name)).slice(0, 14);
   show(
@@ -763,15 +746,15 @@ async function home() {
         el("a", { class: "button primary", href: "#/conditions" }, "Browse health problems"),
         el("a", { class: "button", href: "#/findings" }, "See all findings"))),
     el("div", { class: "stats" },
-      [[studies.length, "studies with findings"], [stats.link, "findings"],
-       [Object.keys(count).filter(k => terms.condition.some(c => c.id === k)).length, "health problems"],
+      [[counts.studies, "studies with findings"], [stats.link, "findings"],
+       [Object.keys(count).length, "health problems"],
        [terms.intervention.length, "treatments tracked"]]
         .map(([n, text]) => el("div", { class: "stat" }, el("b", {}, n.toLocaleString()), el("span", {}, text)))),
     sectionHead("Most-studied health problems", "#/conditions", "All health problems →", helpButton("condition", "health problem")),
     el("div", { class: "chips" }, popular.map(c => el("a", { class: "chip", href: `#/condition/${c.id}` },
       c.name, el("small", {}, plural(count[c.id].studies, "study", "studies"))))),
     sectionHead("Treatments we track", "#/treatments", "All treatments →", helpButton("intervention", "treatment")),
-    el("ul", { class: "plain grid" }, terms.intervention.map(row => entityTile(row, "intervention", count[row.id] || null))),
+    el("ul", { class: "plain grid" }, terms.intervention.map(row => entityTile(row, "intervention", counts.intervention[row.id] || null))),
     sectionHead("New findings", "#/findings", "All findings →"),
     el("p", { class: "lead" }, "Things scientists have only recently started to find. They might change as more studies come out."),
     emerging.length ? [legend(), el("ul", { class: "plain" }, emerging.slice(0, 5).map(linkCard))]
@@ -791,8 +774,8 @@ function entityTile(row, table, count) {
 
 // A filterable, sortable grid of interventions or conditions.
 async function directory(table) {
-  const [terms, all, studies] = await Promise.all([api("/api/terms"), api("/api/links"), api("/api/studies")]);
-  const count = tallies(all, studies);
+  const [terms, counts] = await Promise.all([api("/api/terms"), api("/api/counts")]);
+  const count = counts[table];
   const rows = terms[table];
   const isCondition = table === "condition";
   const filter = el("input", { type: "search", placeholder: isCondition ? "Filter health problems" : "Filter treatments", "aria-label": "Filter" });
@@ -845,29 +828,47 @@ async function findingsPage() {
     list);
 }
 
+const PER_PAGE = 25;
+
 async function studiesPage() {
-  const studies = await api("/api/studies");
-  const designs = [...new Set(studies.map(s => s.design || "unknown"))]
-    .sort((a, b) => (DESIGNS[a] || a).localeCompare(DESIGNS[b] || b));
   const filter = el("input", { type: "search", placeholder: "Filter by title", "aria-label": "Filter by title" });
-  const kind = el("select", { "aria-label": "Kind of study" },
-    el("option", { value: "" }, "Every kind of study"), designs.map(d => el("option", { value: d }, DESIGNS[d] || d)));
+  const kind = el("select", { "aria-label": "Kind of study" }, el("option", { value: "" }, "Every kind of study"));
   const shown = el("span", { class: "count" });
   const list = el("ul", { class: "plain" });
-  const render = () => {
-    const words = filter.value.trim().toLowerCase();
-    const picked = studies.filter(s => (!kind.value || (s.design || "unknown") === kind.value)
-      && (!words || s.title.toLowerCase().includes(words)));
-    list.replaceChildren(...(picked.length ? picked.map(studyRow) : [emptyBox("No studies match.")]));
-    shown.textContent = plural(picked.length, "study", "studies");
+  const pager = el("nav", { class: "pager", "aria-label": "Pages" });
+  let page = 1, asked = 0;
+  const load = async (scroll) => {
+    const mine = ++asked;
+    const params = new URLSearchParams({ page, per_page: PER_PAGE, q: filter.value.trim(), design: kind.value });
+    const data = await api(`/api/studies?${params}`);
+    if (mine !== asked) return;  // a newer request has been made since
+    if (kind.options.length === 1) {
+      kind.append(...data.designs.sort((a, b) => (DESIGNS[a] || a).localeCompare(DESIGNS[b] || b))
+        .map(d => el("option", { value: d }, DESIGNS[d] || d)));
+    }
+    const pages = Math.max(1, Math.ceil(data.total / PER_PAGE));
+    list.replaceChildren(...(data.studies.length ? data.studies.map(studyRow) : [emptyBox("No studies match.")]));
+    shown.textContent = plural(data.total, "study", "studies");
+    const go = (to, text, label) => {
+      const b = el("button", { type: "button", class: "button", "aria-label": label }, text);
+      b.disabled = to < 1 || to > pages;
+      b.addEventListener("click", () => { page = to; load(true); });
+      return b;
+    };
+    pager.replaceChildren(...(pages > 1 ? [
+      go(page - 1, "← Newer", "Newer studies"),
+      el("span", { class: "count" }, `Page ${page} of ${pages}`),
+      go(page + 1, "Older →", "Older studies")] : []));
+    if (scroll) window.scrollTo(0, 0);
   };
-  filter.addEventListener("input", render);
-  kind.addEventListener("change", render);
-  render();
+  let wait;
+  filter.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => { page = 1; load(); }, 250); });
+  kind.addEventListener("change", () => { page = 1; load(); });
+  await load();
   show(
     pageHead("Studies", "Every study we have read that reported a finding, newest first."),
     el("div", { class: "toolbar" }, filter, kind, helpButton("design", "kind of study"), shown),
-    list);
+    list, pager);
 }
 
 function studyRow(study) {

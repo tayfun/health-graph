@@ -327,7 +327,7 @@ def all_links(db: Surreal, limit: int = 200) -> list[dict[str, Any]]:
     )
 
 
-def studies_with_findings(db: Surreal, limit: int = 500) -> list[dict[str, Any]]:
+def studies_with_findings(db: Surreal) -> list[dict[str, Any]]:
     """Studies that gave at least one finding, newest first, each with its findings
     as intervention-condition pairs.
 
@@ -346,10 +346,49 @@ def studies_with_findings(db: Surreal, limit: int = 500) -> list[dict[str, Any]]
         db,
         """SELECT id, title, url, design, journal, published_at, sample_size, is_preprint
            FROM $ids WHERE triage = 'relevant'
-           ORDER BY published_at DESC LIMIT $n""",
-        {"ids": list(findings), "n": limit},
+           ORDER BY published_at DESC""",
+        {"ids": list(findings)},
     )
     return [{**study, "findings": findings[study["id"]]} for study in studies]
+
+
+def studies_page(db: Surreal, page: int = 1, per_page: int = 25, words: str = "",
+                 design: str = "") -> dict[str, Any]:
+    """One page of studies_with_findings, newest first, keeping only titles that
+    contain words and studies of one design ("unknown" for none). Also returns
+    how many match and every design there is, for the filter."""
+    every = studies_with_findings(db)
+    words = words.strip().lower()
+    picked = [s for s in every
+              if (not design or (s.get("design") or "unknown") == design)
+              and (not words or words in s["title"].lower())]
+    start = (page - 1) * per_page
+    return {"total": len(picked), "page": page, "per_page": per_page,
+            "designs": sorted({s.get("design") or "unknown" for s in every}),
+            "studies": picked[start:start + per_page]}
+
+
+def term_counts(db: Surreal) -> dict[str, Any]:
+    """For each intervention and condition, how many findings (links) and distinct
+    studies it has, keyed by record key; and how many studies have findings."""
+    counts: dict[str, dict[str, dict[str, Any]]] = {"intervention": {}, "condition": {}}
+
+    def entry(rid: RecordID) -> dict[str, Any]:
+        return counts[rid.table_name].setdefault(
+            str(rid.id), {"findings": 0, "studies": set()})
+
+    for link in _one(db, "SELECT intervention, condition FROM link"):
+        entry(link["intervention"])["findings"] += 1
+        entry(link["condition"])["findings"] += 1
+    studies = set()
+    for claim in _one(db, "SELECT in, out, study FROM claim"):
+        studies.add(claim["study"])
+        entry(claim["in"])["studies"].add(claim["study"])
+        entry(claim["out"])["studies"].add(claim["study"])
+    for table in counts.values():
+        for row in table.values():
+            row["studies"] = len(row["studies"])
+    return {"studies": len(studies), **counts}
 
 
 def claims_for_pair(db: Surreal, intervention: RecordID, condition: RecordID) -> list[dict]:

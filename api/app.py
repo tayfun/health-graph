@@ -97,9 +97,18 @@ def links(request: Request, emerging: bool = False):
 
 
 @app.get("/api/studies")
-def studies(request: Request):
-    """Every study that gave a finding, newest first."""
-    return plain(query(request, repo.studies_with_findings))
+def studies(request: Request, page: int = Query(1, ge=1),
+            per_page: int = Query(25, ge=1, le=100), q: str = Query("", max_length=100),
+            design: str = Query("", max_length=40)):
+    """One page of the studies that gave a finding, newest first, filtered by
+    words in the title and by design."""
+    return plain(query(request, repo.studies_page, page, per_page, q, design))
+
+
+@app.get("/api/counts")
+def counts(request: Request):
+    """Findings and studies per intervention and condition, for lists and tiles."""
+    return query(request, repo.term_counts)
 
 
 @app.get("/api/{table}/{key}")

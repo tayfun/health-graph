@@ -52,11 +52,25 @@ def test_api(db):
         assert claim["quote"].startswith("Receiving the zoster vaccine")
         assert client.get("/api/claims/creatine/dementia").json() == []
 
-        (listed,) = client.get("/api/studies").json()
+        page = client.get("/api/studies").json()
+        assert page["total"] == 1 and page["page"] == 1 and page["per_page"] == 25
+        assert page["designs"] == ["natural_experiment"]
+        (listed,) = page["studies"]
         assert listed["title"] == "A natural experiment"
         assert listed["design"] == "natural_experiment"
         assert {(f["intervention_name"], f["condition"]) for f in listed["findings"]} == {
             ("Herpes zoster vaccine", "dementia"), ("Creatine", "hypertension")}
+        # Filters apply before paging; a page past the end is empty.
+        assert client.get("/api/studies", params={"q": "NATURAL"}).json()["total"] == 1
+        assert client.get("/api/studies", params={"q": "trial"}).json()["total"] == 0
+        assert client.get("/api/studies", params={"design": "rct"}).json()["studies"] == []
+        assert client.get("/api/studies", params={"page": 2}).json()["studies"] == []
+        assert client.get("/api/studies", params={"page": 0}).status_code == 422
+
+        counts = client.get("/api/counts").json()
+        assert counts["studies"] == 1
+        assert counts["condition"]["dementia"] == {"findings": 1, "studies": 1}
+        assert counts["intervention"]["creatine"] == {"findings": 1, "studies": 1}
 
 
 def test_query_signs_in_again_when_the_session_ends():
