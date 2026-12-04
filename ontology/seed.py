@@ -1,0 +1,30 @@
+"""Load the curated seed interventions and conditions."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from surrealdb import Surreal
+
+from db import repo
+
+SEEDS_PATH = Path(__file__).with_name("seeds.json")
+
+
+def load() -> dict[str, list[dict[str, Any]]]:
+    return json.loads(SEEDS_PATH.read_text())
+
+
+def apply(db: Surreal) -> dict[str, int]:
+    seeds = load()
+    for item in seeds["interventions"]:
+        repo.upsert_intervention(
+            db, item["name"], item["kind"], item.get("synonyms"), item.get("xrefs")
+        )
+    for item in seeds["conditions"]:
+        repo.upsert_condition(
+            db, item["name"], item.get("synonyms"), item.get("xrefs"), item.get("broader")
+        )
+    return {"interventions": len(seeds["interventions"]), "conditions": len(seeds["conditions"])}

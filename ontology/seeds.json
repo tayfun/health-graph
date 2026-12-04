@@ -1,0 +1,45 @@
+{
+  "interventions": [
+    {
+      "name": "Herpes zoster vaccine",
+      "kind": "vaccine",
+      "synonyms": ["shingles vaccine", "zoster vaccine", "herpes zoster vaccination", "Shingrix", "Zostavax", "recombinant zoster vaccine", "live zoster vaccine"],
+      "xrefs": [{"system": "mesh", "code": "D053061"}],
+      "search_terms": ["zoster vaccine", "shingles vaccine", "herpes zoster vaccination", "zoster vaccination", "shingles vaccination", "Shingrix", "Zostavax"]
+    },
+    {
+      "name": "Magnesium",
+      "kind": "supplement",
+      "synonyms": ["magnesium supplementation", "magnesium supplement", "magnesium citrate", "magnesium glycinate", "magnesium oxide", "magnesium L-threonate", "magnesium sulfate"],
+      "xrefs": [{"system": "mesh", "code": "D008274"}],
+      "search_terms": ["magnesium supplementation", "magnesium supplement", "oral magnesium", "dietary magnesium"]
+    },
+    {
+      "name": "Creatine",
+      "kind": "supplement",
+      "synonyms": ["creatine monohydrate", "creatine supplementation", "creatine supplement"],
+      "xrefs": [{"system": "mesh", "code": "D003401"}],
+      "search_terms": ["creatine supplementation", "creatine monohydrate", "creatine supplement"]
+    }
+  ],
+  "conditions": [
+    {"name": "Dementia", "synonyms": ["all-cause dementia", "dementia diagnosis"], "xrefs": [{"system": "mesh", "code": "D003704"}]},
+    {"name": "Alzheimer's disease", "synonyms": ["Alzheimer disease", "Alzheimers disease", "AD dementia"], "xrefs": [{"system": "mesh", "code": "D000544"}], "broader": ["Dementia"]},
+    {"name": "Vascular dementia", "synonyms": [], "xrefs": [{"system": "mesh", "code": "D015140"}], "broader": ["Dementia"]},
+    {"name": "Mild cognitive impairment", "synonyms": ["MCI"], "xrefs": [{"system": "mesh", "code": "D060825"}]},
+    {"name": "Herpes zoster", "synonyms": ["shingles"], "xrefs": [{"system": "mesh", "code": "D006562"}]},
+    {"name": "Postherpetic neuralgia", "synonyms": ["post-herpetic neuralgia"], "xrefs": [{"system": "mesh", "code": "D051474"}]},
+    {"name": "Hypertension", "synonyms": ["high blood pressure", "elevated blood pressure"], "xrefs": [{"system": "mesh", "code": "D006973"}]},
+    {"name": "Type 2 diabetes", "synonyms": ["type 2 diabetes mellitus", "T2DM", "diabetes mellitus type 2"], "xrefs": [{"system": "mesh", "code": "D003924"}]},
+    {"name": "Migraine", "synonyms": ["migraine headache", "migraine disorders"], "xrefs": [{"system": "mesh", "code": "D008881"}]},
+    {"name": "Depression", "synonyms": ["depressive symptoms", "major depressive disorder", "depressive disorder"], "xrefs": [{"system": "mesh", "code": "D003863"}]},
+    {"name": "Anxiety", "synonyms": ["anxiety symptoms", "anxiety disorders"], "xrefs": [{"system": "mesh", "code": "D001007"}]},
+    {"name": "Insomnia", "synonyms": ["poor sleep quality", "sleep disturbance", "sleep initiation and maintenance disorders"], "xrefs": [{"system": "mesh", "code": "D007319"}]},
+    {"name": "Sarcopenia", "synonyms": ["age-related muscle loss"], "xrefs": [{"system": "mesh", "code": "D055948"}]},
+    {"name": "Muscle cramps", "synonyms": ["muscle cramp", "leg cramps", "nocturnal leg cramps"], "xrefs": [{"system": "mesh", "code": "D009120"}]},
+    {"name": "Cardiovascular disease", "synonyms": ["cardiovascular diseases", "CVD", "cardiovascular events"], "xrefs": [{"system": "mesh", "code": "D002318"}]},
+    {"name": "Stroke", "synonyms": ["cerebrovascular accident", "ischemic stroke"], "xrefs": [{"system": "mesh", "code": "D020521"}], "broader": ["Cardiovascular disease"]},
+    {"name": "Osteoporosis", "synonyms": ["low bone mineral density"], "xrefs": [{"system": "mesh", "code": "D010024"}]},
+    {"name": "Chronic kidney disease", "synonyms": ["CKD", "chronic renal insufficiency"], "xrefs": [{"system": "mesh", "code": "D051436"}]}
+  ]
+}

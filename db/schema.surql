@@ -111,6 +111,8 @@ DEFINE FIELD OVERWRITE is_preprint ON TABLE study TYPE bool DEFAULT false;
 DEFINE FIELD OVERWRITE is_retracted ON TABLE study TYPE bool DEFAULT false;
 -- For registered trials, the registry status (e.g. 'RECRUITING').
 DEFINE FIELD OVERWRITE registry_status ON TABLE study TYPE option<string>;
+-- For registered trials, whether results have been posted to the registry.
+DEFINE FIELD OVERWRITE has_results ON TABLE study TYPE option<bool>;
 
 -- Pipeline state.
 DEFINE FIELD OVERWRITE triage ON TABLE study
