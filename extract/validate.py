@@ -51,21 +51,26 @@ def accept(
     """
     claims, dropped = [], []
     for item in extraction.claims:
-        intervention = interventions.find(item.intervention)
-        if intervention is None:
-            dropped.append(f"unknown intervention: {item.intervention}")
+        reason = reject_reason(item, text, interventions)
+        if reason:
+            dropped.append(reason)
             continue
-        if not quote_in_text(item.quote, text):
-            dropped.append(f"quote not found in text: {item.quote[:60]}")
-            continue
-        if not item.condition.strip():
-            dropped.append("empty condition")
-            continue
-        if normalise(item.condition) in NOT_CONDITIONS:
-            dropped.append(f"not a health condition: {item.condition}")
-            continue
-        claims.append(_record(item, intervention, conditions, extractor))
+        claims.append(_record(item, interventions.find(item.intervention), conditions,
+                              extractor))
     return claims, dropped
+
+
+def reject_reason(item: ExtractedClaim, text: str, interventions: Linker) -> str | None:
+    """Why a claim must be dropped, or None to keep it. Reads but never writes."""
+    if interventions.find(item.intervention) is None:
+        return f"unknown intervention: {item.intervention}"
+    if not quote_in_text(item.quote, text):
+        return f"quote not found in text: {item.quote[:60]}"
+    if not item.condition.strip():
+        return "empty condition"
+    if normalise(item.condition) in NOT_CONDITIONS:
+        return f"not a health condition: {item.condition}"
+    return None
 
 
 def _record(item: ExtractedClaim, intervention, conditions: Linker, extractor: str) -> dict:

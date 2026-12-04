@@ -20,12 +20,13 @@ class Declined(Exception):
 class Claude:
     """Thin wrapper so the pipeline can be tested with a fake."""
 
-    def __init__(self) -> None:
+    def __init__(self, extract_model: str | None = None) -> None:
         self.client = anthropic.Anthropic()
+        self.extract_model = extract_model or EXTRACT_MODEL
 
     @property
     def extractor(self) -> str:
-        return f"{EXTRACT_MODEL}/{prompts.VERSION}"
+        return f"{self.extract_model}/{prompts.VERSION}"
 
     def triage(self, title: str, abstract: str | None) -> Triage:
         response = self.client.messages.parse(
@@ -53,7 +54,7 @@ class Claude:
     def extract(self, title: str, abstract: str | None, interventions: list[str],
                 conditions: list[str]) -> Extraction:
         response = self.client.beta.messages.parse(
-            model=EXTRACT_MODEL,
+            model=self.extract_model,
             max_tokens=16000,
             output_config={"effort": "medium"},
             # If the model declines a request, the API re-runs it on a fallback model.

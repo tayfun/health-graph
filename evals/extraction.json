@@ -1,0 +1,227 @@
+{
+  "about": "Expected findings for the extraction eval. Each case names a study already in the database by its PubMed or ClinicalTrials.gov ID. A finding lists every acceptable condition name and direction. Required findings count towards recall; optional ones (required false) may be present or absent, but if present their direction is still checked. weak true means the finding should come back as a weak hint (confidence 0.5 or lower), weak false that it should not. Conditions under not must never be extracted. Any other claim counts as an extra.",
+  "cases": [
+    {
+      "pmid": "42730713",
+      "why": "RCT where only within-group changes differ: pain fell sooner with creatine, but the groups were never compared directly.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Patellar tendinopathy", "Tendinopathy"], "direction": ["beneficial"], "weak": true},
+        {"intervention": "Creatine", "condition": ["Muscle strength"], "direction": ["no_effect"], "required": false},
+        {"intervention": "Creatine", "condition": ["Exercise performance"], "direction": ["beneficial", "no_effect"], "weak": true, "required": false}
+      ]
+    },
+    {
+      "pmid": "42765482",
+      "why": "Meta-analysis with several outcomes, each compared with training alone.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Muscle strength"], "direction": ["beneficial"], "weak": false},
+        {"intervention": "Creatine", "condition": ["Muscle mass"], "direction": ["beneficial"], "weak": false},
+        {"intervention": "Creatine", "condition": ["Body fat"], "direction": ["beneficial", "no_effect", "mixed"]}
+      ]
+    },
+    {
+      "pmid": "42946992",
+      "why": "Blood pressure must become Hypertension; vascular measures are optional.",
+      "findings": [
+        {"intervention": "Magnesium", "condition": ["Hypertension"], "direction": ["no_effect"]},
+        {"intervention": "Magnesium", "condition": ["Atherosclerosis"], "direction": ["beneficial"], "required": false},
+        {"intervention": "Magnesium", "condition": ["Endothelial dysfunction"], "direction": ["no_effect", "mixed", "beneficial"], "required": false},
+        {"intervention": "Magnesium", "condition": ["Arterial stiffness"], "direction": ["no_effect"], "required": false}
+      ],
+      "not": ["Blood pressure", "Systolic blood pressure", "Serum magnesium"]
+    },
+    {
+      "pmid": "43050022",
+      "why": "Kidney function measures map to Kidney damage; serum creatinine is a marker.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Kidney damage"], "direction": ["no_effect"]}
+      ],
+      "not": ["Serum creatinine", "Creatinine", "Urea", "Kidney function"]
+    },
+    {
+      "pmid": "42141930",
+      "why": "Bone mineral density maps to Osteoporosis, not a postmenopausal subtype.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Muscle mass"], "direction": ["beneficial"]},
+        {"intervention": "Creatine", "condition": ["Muscle strength"], "direction": ["beneficial"]},
+        {"intervention": "Creatine", "condition": ["Osteoporosis"], "direction": ["no_effect"]},
+        {"intervention": "Creatine", "condition": ["Kidney damage"], "direction": ["no_effect"], "required": false}
+      ],
+      "not": ["Postmenopausal osteoporosis", "Bone mineral density", "Adverse events"]
+    },
+    {
+      "pmid": "42529910",
+      "why": "Uncontrolled safety report: expected vaccine reactions must be left out.",
+      "findings": [
+        {"intervention": "Herpes zoster vaccine", "condition": ["Herpes zoster"], "direction": ["beneficial", "no_effect"], "weak": true, "required": false}
+      ],
+      "not": ["Injection-site pain", "Fever", "Headache", "Adverse events", "Systemic reaction"]
+    },
+    {
+      "pmid": "43102804",
+      "why": "Serious harm with a null result.",
+      "findings": [
+        {"intervention": "Herpes zoster vaccine", "condition": ["Guillain-Barré syndrome"], "direction": ["no_effect"]}
+      ]
+    },
+    {
+      "pmid": "41638889",
+      "why": "Hospital admissions are health care use, not conditions.",
+      "findings": [
+        {"intervention": "Herpes zoster vaccine", "condition": ["Cardiovascular disease"], "direction": ["no_effect", "beneficial"], "required": false},
+        {"intervention": "Herpes zoster vaccine", "condition": ["Stroke", "Cerebrovascular disease"], "direction": ["no_effect", "beneficial"], "required": false}
+      ],
+      "not": ["Hospitalization", "Hospitalisation"]
+    },
+    {
+      "pmid": "43098101",
+      "why": "Farm-animal production: no claims.",
+      "findings": [],
+      "not": ["Feed conversion ratio", "Growth", "Stress"]
+    },
+    {
+      "pmid": "43087513",
+      "why": "Rumen methane in vitro: no claims.",
+      "findings": [],
+      "not": ["Methane emission", "Methane production"]
+    },
+    {
+      "pmid": "43092232",
+      "why": "Plant study: no claims.",
+      "findings": [],
+      "not": ["Cadmium toxicity", "Oxidative stress"]
+    },
+    {
+      "pmid": "42998992",
+      "why": "Cell and tissue work; a claim is acceptable only as a model of necrotizing enterocolitis.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Necrotizing enterocolitis"], "direction": ["beneficial"], "required": false}
+      ],
+      "not": ["Wound healing", "Apoptosis"]
+    },
+    {
+      "pmid": "42562329",
+      "why": "Rat model of a human condition.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Traumatic brain injury"], "direction": ["beneficial"]},
+        {"intervention": "Creatine", "condition": ["Seizures", "Epilepsy", "Post-traumatic epilepsy"], "direction": ["beneficial"], "required": false},
+        {"intervention": "Creatine", "condition": ["Cognitive function", "Cognitive impairment"], "direction": ["beneficial"], "required": false}
+      ],
+      "not": ["Mitochondrial dysfunction", "Oxidative stress"]
+    },
+    {
+      "pmid": "43026285",
+      "why": "Mouse model where creatine causes mania-like behaviour: a harm.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Bipolar disorder", "Mania"], "direction": ["harmful"]}
+      ]
+    },
+    {
+      "pmid": "43018941",
+      "why": "Observational, three outcomes compared with a comparator group; sleep quality maps to Insomnia.",
+      "findings": [
+        {"intervention": "Magnesium", "condition": ["Insomnia"], "direction": ["beneficial"]},
+        {"intervention": "Magnesium", "condition": ["Anxiety"], "direction": ["beneficial"]},
+        {"intervention": "Magnesium", "condition": ["Depression"], "direction": ["beneficial"]}
+      ],
+      "not": ["Sleep quality"]
+    },
+    {
+      "pmid": "43114251",
+      "why": "Null associations stated only collectively for magnesium; omega-3 is not tracked.",
+      "findings": [
+        {"intervention": "Magnesium", "condition": ["Depression"], "direction": ["no_effect"]},
+        {"intervention": "Magnesium", "condition": ["Anxiety"], "direction": ["no_effect"]},
+        {"intervention": "Magnesium", "condition": ["Suicidal ideation"], "direction": ["no_effect"], "required": false}
+      ]
+    },
+    {
+      "pmid": "43033316",
+      "why": "Association with a diagnosed condition plus injury markers.",
+      "findings": [
+        {"intervention": "Magnesium", "condition": ["Chronic kidney disease", "Kidney damage"], "direction": ["beneficial"]}
+      ],
+      "not": ["Albuminuria", "Urinary NGAL"]
+    },
+    {
+      "pmid": "42567449",
+      "why": "Case report: one form of magnesium failed, another worked.",
+      "findings": [
+        {"intervention": "Magnesium", "condition": ["Hypomagnesemia"], "direction": ["beneficial", "mixed", "no_effect"]}
+      ]
+    },
+    {
+      "pmid": "42885896",
+      "why": "Case report where creatine treats a creatine-synthesis disorder.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Epilepsy", "Seizures"], "direction": ["beneficial"]},
+        {"intervention": "Creatine", "condition": ["GAMT deficiency", "Guanidinoacetate methyltransferase deficiency", "Creatine deficiency syndrome", "Motor function", "Movement disorders"], "direction": ["beneficial"], "required": false}
+      ]
+    },
+    {
+      "pmid": "43019001",
+      "why": "Null RCT judged on a bone marker in people with osteoporosis.",
+      "findings": [
+        {"intervention": "Magnesium", "condition": ["Osteoporosis"], "direction": ["no_effect"]}
+      ],
+      "not": ["CTX", "Bone turnover"]
+    },
+    {
+      "pmid": "42294825",
+      "why": "Disease activity compared with placebo; antibody response is a marker.",
+      "findings": [
+        {"intervention": "Herpes zoster vaccine", "condition": ["Myositis", "Idiopathic inflammatory myopathy", "Idiopathic inflammatory myopathies", "Inflammatory myopathy"], "direction": ["no_effect"]}
+      ],
+      "not": ["Adverse events", "Seroconversion", "Immunogenicity"]
+    },
+    {
+      "pmid": "42843284",
+      "why": "Compares patient groups, not vaccine with placebo, so there is little to extract. Antibody response is a marker, not protection from shingles.",
+      "findings": [
+        {"intervention": "Herpes zoster vaccine", "condition": ["Autoimmune rheumatic disease", "Rheumatic disease"], "direction": ["no_effect"], "required": false}
+      ],
+      "not": ["Seroconversion", "Adverse events", "Herpes zoster"]
+    },
+    {
+      "pmid": "43083809",
+      "why": "Systematic review of observational and natural-experiment evidence.",
+      "findings": [
+        {"intervention": "Herpes zoster vaccine", "condition": ["Dementia"], "direction": ["beneficial"]}
+      ]
+    },
+    {
+      "pmid": "42923351",
+      "why": "Narrative systematic review with mostly positive trials.",
+      "findings": [
+        {"intervention": "Magnesium", "condition": ["Constipation"], "direction": ["beneficial"]}
+      ]
+    },
+    {
+      "pmid": "42926218",
+      "why": "RCT with between-group results for sleep and menopause symptoms and none for cognition.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Insomnia"], "direction": ["beneficial"]},
+        {"intervention": "Creatine", "condition": ["Menopause symptoms", "Menopausal symptoms", "Hot flashes"], "direction": ["beneficial"]},
+        {"intervention": "Creatine", "condition": ["Cognitive function"], "direction": ["no_effect"]}
+      ]
+    },
+    {
+      "pmid": "42754179",
+      "why": "Reanalysis arguing the natural experiments are not strong evidence: must not read as a benefit.",
+      "findings": [
+        {"intervention": "Herpes zoster vaccine", "condition": ["Dementia"], "direction": ["no_effect", "mixed"], "required": false}
+      ]
+    },
+    {
+      "pmid": "42868132",
+      "why": "RCT with clear between-group results, positive and null.",
+      "findings": [
+        {"intervention": "Creatine", "condition": ["Exercise performance"], "direction": ["beneficial"], "weak": false},
+        {"intervention": "Creatine", "condition": ["Muscle mass"], "direction": ["beneficial"]},
+        {"intervention": "Creatine", "condition": ["Body fat"], "direction": ["no_effect"]},
+        {"intervention": "Creatine", "condition": ["Fatigue"], "direction": ["no_effect", "mixed", "harmful"], "required": false}
+      ],
+      "not": ["Blood lactate", "Lactate"]
+    }
+  ]
+}

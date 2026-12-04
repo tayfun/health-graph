@@ -28,7 +28,8 @@ The first milestone is built end to end for three seed interventions: the shingl
 
 - Ingestion from PubMed and ClinicalTrials.gov works and has loaded studies into the hosted database.
 - Triage, claim extraction, evidence scoring, the API and the search page are built and tested with a stand-in for the language model.
-- Triage and extraction have not yet been run with a real model, so the hosted database has studies but no claims or links.
+- Triage and extraction have run with Claude over the hosted studies, which now have claims and links.
+- A test set of 27 studies checks extraction quality (see below).
 
 See [PLAN.md](PLAN.md) for the architecture, data model and what comes next.
 
@@ -91,6 +92,16 @@ Then start the API and search page at http://localhost:8000:
 ```bash
 uv run uvicorn api.app:app
 ```
+
+### Checking extraction quality
+
+`evals/extraction.json` lists 27 studies with the findings a careful reader would extract from each, including traps: expected vaccine reactions, farm-animal and plant studies, measurements that should become conditions, and results reported only within one group. The eval runs the extractor on them, applies the same checks as the pipeline, and reports recall, precision, direction accuracy and weak-hint accuracy, with what went wrong in each study. It reads studies from the database but writes nothing to it, and offers the model only the seeded condition names so results don't depend on earlier runs. Run it after changing the prompt or the model:
+
+```bash
+uv run --env-file .env python -m evals.extraction --runs 3
+```
+
+`--runs` repeats the test to measure how stable the output is, `--model` tries another model, and `--only` limits it to some studies. Each run's claims are saved under `data/evals/`. The expected findings are judgement calls; correct them in the JSON file when they are wrong.
 
 ### Configuration
 
