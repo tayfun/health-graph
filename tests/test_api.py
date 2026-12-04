@@ -49,3 +49,22 @@ def test_api(db):
         assert claim["study_url"] == "https://example.org/1" and claim["design"] == "natural_experiment"
         assert claim["quote"].startswith("Receiving the zoster vaccine")
         assert client.get("/api/claims/creatine/dementia").json() == []
+
+
+def test_query_signs_in_again_when_the_session_ends():
+    import threading
+    from types import SimpleNamespace
+
+    from surrealdb.errors import NotAllowedError
+
+    from api.app import query
+
+    state = SimpleNamespace(lock=threading.Lock(), db="expired")
+    state.reconnect = lambda: setattr(state, "db", "fresh")
+
+    def fn(db):
+        if db == "expired":
+            raise NotAllowedError("NotAllowed", "Anonymous access not allowed")
+        return db
+
+    assert query(SimpleNamespace(app=SimpleNamespace(state=state)), fn) == "fresh"

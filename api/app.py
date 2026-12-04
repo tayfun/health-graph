@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from surrealdb import RecordID
+from surrealdb.errors import NotAllowedError
 
 from db import repo
 from db.client import connect
@@ -20,11 +21,26 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    with ExitStack() as stack:
-        if not hasattr(app.state, "db"):  # tests supply their own connection
-            app.state.db = stack.enter_context(connect())
-        app.state.lock = threading.Lock()
+    app.state.lock = threading.Lock()
+    if hasattr(app.state, "db"):  # tests supply their own connection
         yield
+        return
+    app.state.reconnect = lambda: _open(app)
+    _open(app)
+    try:
+        yield
+    finally:
+        app.state.connection.close()
+
+
+def _open(app: FastAPI) -> None:
+    """Open a fresh, signed-in connection, closing any previous one."""
+    old = getattr(app.state, "connection", None)
+    if old is not None:
+        old.close()
+    stack = ExitStack()
+    app.state.db = stack.enter_context(connect())
+    app.state.connection = stack
 
 
 app = FastAPI(title="Health Graph", lifespan=lifespan)
@@ -45,8 +61,17 @@ def plain(value: Any) -> Any:
 
 def query(request: Request, fn, *args) -> Any:
     # The connection is shared, so calls are serialised.
-    with request.app.state.lock:
-        return fn(request.app.state.db, *args)
+    state = request.app.state
+    with state.lock:
+        try:
+            return fn(state.db, *args)
+        except NotAllowedError:
+            # A hosted database can end the signed-in session of a long-lived
+            # connection, which then runs as anonymous. Sign in again once.
+            if not hasattr(state, "reconnect"):
+                raise
+            state.reconnect()
+            return fn(state.db, *args)
 
 
 @app.get("/api/stats")
