@@ -28,20 +28,30 @@ _MONTHS = {m: i for i, m in enumerate(
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], start=1)}
 
 
-def build_query(terms: list[str]) -> str:
-    """Title/abstract search for any of the terms, limited to papers with abstracts."""
+# Study types that give the strongest evidence, for a second, relevance-sorted search
+# that reaches past the newest papers to the established ones.
+STRONG = ("meta-analysis[pt]", "systematic review[pt]", "randomized controlled trial[pt]")
+
+
+def build_query(terms: list[str], strong: bool = False) -> str:
+    """Title/abstract search for any of the terms, limited to papers with abstracts,
+    and with strong to meta-analyses, systematic reviews and randomised trials."""
     quoted = " OR ".join(f'"{t}"[tiab]' for t in terms)
-    return f"({quoted}) AND hasabstract"
+    query = f"({quoted}) AND hasabstract"
+    return f"{query} AND ({' OR '.join(STRONG)})" if strong else query
 
 
-def search(http: httpx.Client, query: str, limit: int) -> list[str]:
-    """PMIDs matching the query, most recent first."""
+def search(http: httpx.Client, query: str, limit: int, sort: str = "pub_date",
+           start: int = 0) -> tuple[list[str], int]:
+    """One page of PMIDs matching the query, and how many match in all. sort is
+    pub_date (newest first) or relevance."""
     response = get(http, f"{EUTILS}/esearch.fcgi", {
-        **TOOL, "db": "pubmed", "term": query, "retmax": limit,
-        "retmode": "json", "sort": "pub_date",
+        **TOOL, "db": "pubmed", "term": query, "retmax": limit, "retstart": start,
+        "retmode": "json", "sort": sort,
     })
     time.sleep(PAUSE)
-    return response.json()["esearchresult"]["idlist"]
+    result = response.json()["esearchresult"]
+    return result["idlist"], int(result.get("count", 0))
 
 
 def fetch(http: httpx.Client, pmids: list[str]) -> Iterator[dict[str, Any]]:

@@ -19,25 +19,63 @@ from ontology.linker import Linker
 from pipelines.progress import Progress
 from scoring import grade
 
+# How far back to page through search results looking for studies not stored yet.
+MAX_SCAN = 2000
+
 
 def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, Any]:
-    """Fetch recent studies for each seed intervention from PubMed and ClinicalTrials.gov."""
+    """Fetch studies for each seed intervention that are not stored yet: up to limit
+    of the newest PubMed papers, limit of its meta-analyses, systematic reviews and
+    randomised trials by relevance, and limit of ClinicalTrials.gov trials with
+    posted results. Each run goes further back, past what earlier runs stored."""
     stats: dict[str, Any] = {}
     with client() as http:
         for item in seed.load()["interventions"]:
             if only and only.lower() not in item["name"].lower():
                 continue
             terms = item["search_terms"]
-            created = seen = 0
-            pmids = pubmed.search(http, pubmed.build_query(terms), limit)
-            for study in pubmed.fetch(http, pmids):
-                seen += 1
-                created += repo.upsert_study(db, study)[1]
-            for study in ctgov.fetch(http, terms, limit):
-                seen += 1
-                created += repo.upsert_study(db, study)[1]
-            stats[item["name"]] = {"seen": seen, "new": created}
+            counts = {}
+            for name, query, sort in (
+                    ("newest", pubmed.build_query(terms), "pub_date"),
+                    ("strongest", pubmed.build_query(terms, strong=True), "relevance")):
+                pmids = _new_pmids(db, http, query, sort, limit)
+                counts[name] = sum(repo.upsert_study(db, study)[1]
+                                   for study in pubmed.fetch(http, pmids))
+            counts["trials"] = _new_trials(db, http, terms, limit)
+            stats[item["name"]] = counts
     return stats
+
+
+def _new_pmids(db: Surreal, http, query: str, sort: str, want: int) -> list[str]:
+    """Page through PubMed results until want IDs are found that are not stored yet."""
+    found: list[str] = []
+    start = 0
+    while len(found) < want and start < MAX_SCAN:
+        page, total = pubmed.search(http, query, 100, sort, start)
+        if not page:
+            break
+        known = repo.existing_ids(db, "pmid", page)
+        found += [pmid for pmid in page if pmid not in known][:want - len(found)]
+        start += len(page)
+        if start >= total:
+            break
+    return found
+
+
+def _new_trials(db: Surreal, http, terms: list[str], want: int) -> int:
+    """Store up to want trials with posted results that are not stored yet."""
+    created = scanned = 0
+    for page, ref in ctgov.search(http, terms):
+        studies = [s for s in (ctgov.parse(raw) for raw in page) if s]
+        known = repo.existing_ids(db, "nct_id", [s["nct_id"] for s in studies])
+        for study in studies:
+            if study["nct_id"] in known or created >= want:
+                continue
+            created += repo.upsert_study(db, {**study, "raw_ref": ref})[1]
+        scanned += len(page)
+        if created >= want or scanned >= MAX_SCAN:
+            break
+    return created
 
 
 # Model calls run in parallel; database writes stay on the calling thread.

@@ -68,6 +68,34 @@ def test_pubmed_parse():
 
 def test_pubmed_query():
     assert pubmed.build_query(["a b", "c"]) == '("a b"[tiab] OR "c"[tiab]) AND hasabstract'
+    strong = pubmed.build_query(["c"], strong=True)
+    assert strong.startswith('("c"[tiab]) AND hasabstract AND (meta-analysis[pt] OR ')
+    assert "randomized controlled trial[pt]" in strong
+
+
+RESULTS = {"outcomeMeasuresModule": {"outcomeMeasures": [
+    {"type": "PRIMARY", "title": "Sleep score change", "timeFrame": "Day 15",
+     "paramType": "MEAN", "unitOfMeasure": "score on a scale", "reportingStatus": "POSTED",
+     "groups": [{"id": "OG000", "title": "Placebo"}, {"id": "OG001", "title": "Melatonin"}],
+     "denoms": [{"counts": [{"groupId": "OG000", "value": "8"}, {"groupId": "OG001", "value": "6"}]}],
+     "classes": [{"categories": [{"measurements": [
+         {"groupId": "OG000", "value": "-1.5", "lowerLimit": "-5.0", "upperLimit": "0.0"},
+         {"groupId": "OG001", "value": "-6.5", "spread": "1.2"}]}]}],
+     "analyses": [{"groupIds": ["OG001", "OG000"], "pValue": "0.03",
+                   "paramType": "Mean Difference (Final Values)", "paramValue": "-5.0",
+                   "ciPctValue": "95", "ciLowerLimit": "-8.1", "ciUpperLimit": "-1.9"}]},
+    {"type": "SECONDARY", "title": "Not posted", "reportingStatus": "NOT_POSTED"},
+]}}
+
+
+def test_ctgov_results_text():
+    assert ctgov.results_text(RESULTS) == (
+        "Primary outcome: Sleep score change (Day 15). Result as mean score on a scale:\n"
+        "- Placebo: -1.5 (-5.0 to 0.0), 8 participants\n"
+        "- Melatonin: -6.5 (spread 1.2), 6 participants\n"
+        "- Comparison of Melatonin vs Placebo: Mean Difference (Final Values) -5.0 "
+        "(95% CI -8.1 to -1.9), p = 0.03")
+    assert ctgov.results_text({}) == ""
 
 
 def test_ctgov_parse():
@@ -84,6 +112,9 @@ def test_ctgov_parse():
             "outcomesModule": {"primaryOutcomes": [{"measure": "Grip strength"}]},
         },
     }
+    with_results = ctgov.parse({**raw, "resultsSection": RESULTS})
+    assert "Comparison of Melatonin vs Placebo" in with_results["abstract"]
+    assert "Primary outcomes:" not in with_results["abstract"]
     study = ctgov.parse(raw)
     assert study["nct_id"] == "NCT01" and study["title"] == "Official title"
     assert study["design"] == "rct" and study["sample_size"] == 40 and study["has_results"]
@@ -114,3 +145,36 @@ def test_linker(db):
     interventions = Linker(db, "intervention")
     assert str(interventions.find("creatine supplements")) == "intervention:creatine"
     assert str(interventions.find("Shingrix")) == "intervention:herpes_zoster_vaccine"
+
+
+def test_ingest_skips_stored_studies(db, monkeypatch):
+    from db import repo
+    from pipelines import steps
+
+    seed.apply(db)
+    repo.upsert_study(db, {"title": "Old", "source": "pubmed", "pmid": "2"})
+    repo.upsert_study(db, {"title": "Old trial", "source": "ctgov", "nct_id": "NCT2"})
+    pages = {0: ["1", "2", "3"], 3: ["4", "5"]}
+    asked = []
+
+    def search(http, query, limit, sort="pub_date", start=0):
+        asked.append((sort, start, "[pt]" in query))
+        return pages.get(start, []), 5
+
+    def fetch(http, pmids):
+        return [{"title": f"Paper {p}", "source": "pubmed", "pmid": p} for p in pmids]
+
+    def trials(http, terms):
+        yield [{"protocolSection": {"identificationModule": {"nctId": n, "briefTitle": n}}}
+               for n in ("NCT1", "NCT2", "NCT3")], "ctgov/raw.json"
+
+    monkeypatch.setattr(steps.pubmed, "search", search)
+    monkeypatch.setattr(steps.pubmed, "fetch", fetch)
+    monkeypatch.setattr(steps.ctgov, "search", trials)
+    stats = steps.ingest(db, limit=3, only="Creatine")
+    # The newest search pages past the stored PMID 2; the strongest search then finds
+    # only one more new paper, since 1, 3 and 4 are stored by then.
+    assert stats == {"Creatine": {"newest": 3, "strongest": 1, "trials": 2}}
+    assert ("pub_date", 3, False) in asked and ("relevance", 0, True) in asked
+    assert repo.existing_ids(db, "pmid", ["1", "3", "4", "5"]) == {"1", "3", "4", "5"}
+    assert repo.existing_ids(db, "nct_id", ["NCT1", "NCT3"]) == {"NCT1", "NCT3"}

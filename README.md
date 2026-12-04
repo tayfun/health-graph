@@ -59,6 +59,14 @@ uv run python -m pipelines.run seed
 uv run python -m pipelines.run ingest --limit 50
 ```
 
+For each intervention, ingest adds up to `--limit` studies from each of three searches, skipping studies already stored:
+
+- the newest PubMed papers;
+- PubMed meta-analyses, systematic reviews and randomised trials, most relevant first, so established studies come in, not only recent ones;
+- ClinicalTrials.gov trials that have posted results, most recently updated first. Their results (each group's numbers and the comparisons between groups) become part of the study text, so they can be extracted like an abstract.
+
+Each run reaches further back than the last, since stored studies are skipped. `--only` limits it to interventions whose name contains a word.
+
 Triage, extraction and describe call the Claude API and need `ANTHROPIC_API_KEY` to be set.
 
 ```bash

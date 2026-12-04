@@ -187,6 +187,14 @@ def find_study(db: Surreal, *, pmid: str | None = None, doi: str | None = None,
     return rows[0] if rows else None
 
 
+def existing_ids(db: Surreal, field: str, values: list[str]) -> set[str]:
+    """Which of these PubMed or ClinicalTrials.gov IDs are stored already."""
+    if field not in ("pmid", "nct_id"):
+        raise ValueError(field)
+    return set(_one(db, f"SELECT VALUE {field} FROM study WHERE {field} INSIDE $v",
+                    {"v": values}))
+
+
 def upsert_study(db: Surreal, study: dict[str, Any]) -> tuple[RecordID, bool]:
     """Insert a study, or merge into the existing one with the same identifier.
 
