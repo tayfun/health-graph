@@ -48,6 +48,7 @@ class FakeLLM:
             make_claim(intervention="Aspirin"),                       # not tracked
             make_claim(quote="The vaccine prevents dementia in everyone."),  # invented
             make_claim(condition="Adverse Events"),                      # not a condition
+            make_claim(condition="Injection-site pain"),                 # expected reaction
             make_claim(intervention="creatine supplementation", condition="High blood pressure",
                        direction="no_effect", relation="treatment",
                        quote="Creatine had no effect on blood pressure.", p_value=0.4),
@@ -78,7 +79,7 @@ def test_pipeline(db):
     assert steps.triage(db, llm) == {"relevant": 1, "irrelevant": 3, "skipped": 1}
     assert steps.triage(db, llm) == {"relevant": 0, "irrelevant": 0, "skipped": 1}
 
-    assert steps.extract(db, llm) == {"studies": 1, "claims": 2, "dropped": 3, "skipped": 0}
+    assert steps.extract(db, llm) == {"studies": 1, "claims": 2, "dropped": 4, "skipped": 0}
     assert steps.extract(db, llm) == {"studies": 0, "claims": 0, "dropped": 0, "skipped": 0}
 
     row = repo.get_record(db, main)

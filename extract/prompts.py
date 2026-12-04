@@ -1,6 +1,6 @@
 """Prompts. Bump VERSION whenever one changes: it is stored on every claim."""
 
-VERSION = "v4"
+VERSION = "v5"
 
 TRIAGE_SYSTEM = """\
 You screen biomedical abstracts and trial registrations for an evidence database \
@@ -79,6 +79,10 @@ percentage; "Cognitive function" for memory, attention and thinking.
 Leave out findings about these, which are not health conditions:
 - general safety outcomes such as "adverse events", "side effects", "safety" or \
 "tolerability". If the text names a specific harm, such as diarrhea, use that harm.
+- short-lived reactions expected soon after a dose, such as pain, redness or \
+swelling where an injection was given, or a day or two of fever, tiredness, \
+headache or aching after a vaccine. Do extract serious or lasting harms, such \
+as Guillain-Barré syndrome.
 - use of health care, such as hospital admissions or doctor visits, and costs.
 - blood, urine or tissue markers, such as creatinine, urea, lactate, cytokines \
 or gene expression, unless the text reports a diagnosed condition such as \

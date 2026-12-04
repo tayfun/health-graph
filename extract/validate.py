@@ -28,6 +28,10 @@ NOT_CONDITIONS = {
         "adverse event", "adverse events", "vaccine adverse event", "side effect",
         "safety", "tolerability", "adverse reaction", "hospitalization",
         "hospitalisation", "hospital admission", "health care use", "cost",
+        # Short-lived reactions expected soon after a dose.
+        "injection-site pain", "injection site pain", "injection-site reaction",
+        "injection site reaction", "local reaction", "reactogenicity",
+        "systemic reaction", "solicited adverse event",
     )
 }
 
