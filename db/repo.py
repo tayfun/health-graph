@@ -329,21 +329,27 @@ def all_links(db: Surreal, limit: int = 200) -> list[dict[str, Any]]:
 
 def studies_with_findings(db: Surreal, limit: int = 500) -> list[dict[str, Any]]:
     """Studies that gave at least one finding, newest first, each with its findings
-    as intervention-condition pairs."""
-    return _one(
+    as intervention-condition pairs.
+
+    Claims and studies are read with two flat queries and joined here: a subquery
+    per study that also looked up the intervention and condition names took over
+    30 seconds on the hosted database."""
+    findings: dict[Any, list[dict[str, Any]]] = {}
+    for row in _one(db, """SELECT study, in AS intervention, in.name AS intervention_name,
+                                  out AS condition, out.name AS condition_name,
+                                  direction, confidence
+                           FROM claim"""):
+        findings.setdefault(row.pop("study"), []).append(row)
+    if not findings:
+        return []
+    studies = _one(
         db,
-        """SELECT * FROM (
-               SELECT id, title, url, design, journal, published_at, sample_size,
-                      is_preprint,
-                      (SELECT in AS intervention, in.name AS intervention_name,
-                              out AS condition, out.name AS condition_name,
-                              direction, confidence
-                       FROM claim WHERE study = $parent.id) AS findings
-               FROM study WHERE triage = 'relevant'
-           ) WHERE array::len(findings) > 0
+        """SELECT id, title, url, design, journal, published_at, sample_size, is_preprint
+           FROM $ids WHERE triage = 'relevant'
            ORDER BY published_at DESC LIMIT $n""",
-        {"n": limit},
+        {"ids": list(findings), "n": limit},
     )
+    return [{**study, "findings": findings[study["id"]]} for study in studies]
 
 
 def claims_for_pair(db: Surreal, intervention: RecordID, condition: RecordID) -> list[dict]:
