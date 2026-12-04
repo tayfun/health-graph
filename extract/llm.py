@@ -7,7 +7,7 @@ import os
 import anthropic
 
 from extract import prompts
-from extract.schema import Extraction, Triage
+from extract.schema import Description, Extraction, Triage
 
 TRIAGE_MODEL = os.environ.get("HG_TRIAGE_MODEL", "claude-haiku-5-5")
 EXTRACT_MODEL = os.environ.get("HG_EXTRACT_MODEL", "claude-opus-5-5")
@@ -37,6 +37,18 @@ class Claude:
             output_format=Triage,
         )
         return _parsed(response)
+
+    def describe(self, name: str, kind: str | None = None) -> str:
+        """A plain-language explanation of an intervention or condition."""
+        response = self.client.messages.parse(
+            model=TRIAGE_MODEL,
+            max_tokens=1024,
+            output_config={"effort": "low"},
+            system=prompts.DESCRIBE_SYSTEM,
+            messages=[{"role": "user", "content": prompts.describe_user(name, kind)}],
+            output_format=Description,
+        )
+        return _parsed(response).description.strip()
 
     def extract(self, title: str, abstract: str | None, interventions: list[str]) -> Extraction:
         response = self.client.beta.messages.parse(

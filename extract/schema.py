@@ -55,3 +55,9 @@ class Extraction(BaseModel):
     design: Design | None = Field(description="Study design, if it can be determined.")
     sample_size: int | None = Field(description="Number of participants, if stated.")
     claims: list[ExtractedClaim]
+
+
+class Description(BaseModel):
+    description: str = Field(
+        description="One or two short sentences a 10-year-old can understand."
+    )

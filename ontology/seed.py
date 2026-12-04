@@ -21,10 +21,12 @@ def apply(db: Surreal) -> dict[str, int]:
     seeds = load()
     for item in seeds["interventions"]:
         repo.upsert_intervention(
-            db, item["name"], item["kind"], item.get("synonyms"), item.get("xrefs")
+            db, item["name"], item["kind"], item.get("synonyms"), item.get("xrefs"),
+            item.get("description"),
         )
     for item in seeds["conditions"]:
         repo.upsert_condition(
-            db, item["name"], item.get("synonyms"), item.get("xrefs"), item.get("broader")
+            db, item["name"], item.get("synonyms"), item.get("xrefs"), item.get("broader"),
+            item.get("description"),
         )
     return {"interventions": len(seeds["interventions"]), "conditions": len(seeds["conditions"])}

@@ -120,6 +120,29 @@ def extract(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[s
     return stats
 
 
+def describe(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[str, int]:
+    """Write a plain-language description for interventions and conditions that lack one.
+
+    Seeded terms come with hand-written descriptions; this covers conditions that
+    extraction creates from the names used in papers."""
+    stats = {"described": 0, "skipped": 0}
+    terms = [row for table in ("intervention", "condition")
+             for row in repo.missing_descriptions(db, table, limit)][:limit]
+    with Progress("describe", len(terms), details) as progress:
+        for term, answer in _ask_all(terms, lambda t: llm.describe(t["name"], t.get("kind"))):
+            try:
+                text = answer.result()
+            except Declined as declined:
+                stats["skipped"] += 1
+                progress.report("skipped", term["name"], None,
+                                f"Model stopped without an answer ({declined}).")
+                continue
+            repo.set_description(db, term["id"], text)
+            stats["described"] += 1
+            progress.report("described", term["name"], text)
+    return stats
+
+
 def aggregate(db: Surreal) -> dict[str, int]:
     """Recompute every link from the current claims."""
     links = grade.compute_links(repo.claims_with_studies(db))

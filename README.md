@@ -58,7 +58,7 @@ uv run python -m pipelines.run seed
 uv run python -m pipelines.run ingest --limit 50
 ```
 
-Triage and extraction call the Claude API and need `ANTHROPIC_API_KEY` to be set.
+Triage, extraction and describe call the Claude API and need `ANTHROPIC_API_KEY` to be set.
 
 ```bash
 uv run python -m pipelines.run triage --limit 100
@@ -69,6 +69,12 @@ uv run python -m pipelines.run extract --limit 100
 ```
 
 Both print a line per study with its title and outcome. Each line has a fold mark (▸ folded, ▾ unfolded); press `d` while they run to unfold or fold each study's abstract and the model's reason, or pass `--details` to start unfolded.
+
+Seeded interventions and conditions come with plain-language descriptions. Extraction adds conditions under the names papers use, and `describe` asks the model to explain each new one in words a 10-year-old can follow, for the search page:
+
+```bash
+uv run python -m pipelines.run describe
+```
 
 ```bash
 uv run python -m pipelines.run aggregate

@@ -10,7 +10,8 @@ from db.client import apply_schema, connect
 from ontology import seed
 from pipelines import steps
 
-STEPS = ("schema", "seed", "ingest", "triage", "extract", "aggregate", "stats", "all")
+STEPS = ("schema", "seed", "ingest", "triage", "extract", "describe", "aggregate", "stats",
+         "all")
 
 
 def main() -> None:
@@ -18,10 +19,10 @@ def main() -> None:
     parser.add_argument("step", choices=STEPS)
     parser.add_argument("--limit", type=int, default=50,
                         help="studies per source and intervention (ingest), "
-                             "or studies per run (triage, extract)")
+                             "or items per run (triage, extract, describe)")
     parser.add_argument("--only", help="ingest only interventions whose name contains this")
     parser.add_argument("--details", action="store_true",
-                        help="triage, extract: start with abstracts shown (press d to toggle)")
+                        help="triage, extract, describe: start unfolded (press d to toggle)")
     args = parser.parse_args()
 
     with connect() as db:
@@ -43,7 +44,7 @@ def _run(db, step: str, args) -> object:
     from extract.llm import Claude  # needs API credentials, so import only when used
 
     llm = Claude()
-    run = steps.triage if step == "triage" else steps.extract
+    run = {"triage": steps.triage, "extract": steps.extract, "describe": steps.describe}[step]
     return run(db, llm, args.limit, args.details)
 
 

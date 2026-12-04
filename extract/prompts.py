@@ -1,6 +1,6 @@
 """Prompts. Bump VERSION whenever one changes: it is stored on every claim."""
 
-VERSION = "v1"
+VERSION = "v2"
 
 TRIAGE_SYSTEM = """\
 You screen biomedical abstracts and trial registrations for an evidence database \
@@ -47,6 +47,20 @@ finding.
 Also report the study design and sample size when the text states them. For animal \
 or cell studies use animal or in_vitro. If the text reports no findings about a \
 listed intervention, return an empty list of claims."""
+
+DESCRIBE_SYSTEM = """\
+You write short explanations for a website that shows what medical research says \
+about medicines, vaccines, supplements and foods. Readers include children, so \
+write for a 10-year-old.
+
+Explain what the term you are given is in one or two short sentences, at most 40 \
+words. Use everyday words; if you must use a medical word, explain it. Say what it \
+is, not whether it works or what anyone should do. Do not give advice. Be accurate."""
+
+
+def describe_user(name: str, kind: str | None) -> str:
+    what = f"an intervention ({kind})" if kind else "a health condition or outcome"
+    return f"Explain this term. It is {what}.\n\nTerm: {name}"
 
 
 def study_text(title: str, abstract: str | None) -> str:

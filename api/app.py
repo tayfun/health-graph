@@ -54,6 +54,13 @@ def stats(request: Request):
     return query(request, repo.counts)
 
 
+@app.get("/api/terms")
+def terms(request: Request):
+    """Every intervention and condition, for browsing."""
+    return plain({table: query(request, repo.list_entities, table)
+                  for table in ("intervention", "condition")})
+
+
 @app.get("/api/search")
 def search(request: Request, q: str = Query(min_length=2, max_length=100)):
     return plain(query(request, repo.search, q))

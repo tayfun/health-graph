@@ -35,6 +35,11 @@ class FakeLLM:
             raise Declined("refusal")
         return Triage(relevant="survey" not in title, reason="test")
 
+    def describe(self, name, kind=None):
+        if name == "Refuse me":
+            raise Declined("refusal")
+        return f"About {name}."
+
     def extract(self, title, abstract, interventions):
         assert "Creatine" in interventions
         return Extraction(design="natural_experiment", sample_size=280000, claims=[
@@ -103,3 +108,19 @@ def test_existing_design_is_kept(db):
     assert row["design"] == "rct" and row["sample_size"] == 40
     repo.mark_extracted(db, sid)  # no design or size supplied
     assert repo.get_record(db, sid)["design"] == "rct"
+
+
+def test_describe(db):
+    seed.apply(db)
+    # Seeded terms come with hand-written descriptions.
+    assert repo.missing_descriptions(db, "intervention") == []
+    assert repo.missing_descriptions(db, "condition") == []
+    assert repo.get_record(db, repo.upsert_condition(db, "Dementia"))["description"].startswith(
+        "When a person's brain")
+
+    # Conditions created during extraction get one from the model.
+    new = repo.upsert_condition(db, "Muscle strength")
+    repo.upsert_condition(db, "Refuse me")
+    assert steps.describe(db, FakeLLM()) == {"described": 1, "skipped": 1}
+    assert repo.get_record(db, new)["description"] == "About Muscle strength."
+    assert steps.describe(db, FakeLLM()) == {"described": 0, "skipped": 1}

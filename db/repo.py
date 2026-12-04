@@ -56,9 +56,11 @@ def upsert_condition(
     synonyms: list[str] | None = None,
     xrefs: list[dict[str, str]] | None = None,
     broader: list[str] | None = None,
+    description: str | None = None,
 ) -> RecordID:
     rid = RecordID("condition", slug(name))
-    data = {"name": name, "synonyms": synonyms or [], "xrefs": xrefs or []}
+    data = _clean({"name": name, "synonyms": synonyms or [], "xrefs": xrefs or [],
+                   "description": description})
     _one(db, "UPSERT $id MERGE $data", {"id": rid, "data": data})
     for parent in broader or []:
         parent_id = RecordID("condition", slug(parent))
@@ -76,6 +78,26 @@ def list_terms(db: Surreal, table: str) -> list[dict[str, Any]]:
     if table not in ("intervention", "condition"):
         raise ValueError(table)
     return _one(db, f"SELECT id, name, synonyms FROM {table}")
+
+
+def list_entities(db: Surreal, table: str) -> list[dict[str, Any]]:
+    """Every intervention or condition with what a reader needs to browse them."""
+    if table not in ("intervention", "condition"):
+        raise ValueError(table)
+    kind = ", kind" if table == "intervention" else ""
+    return _one(db, f"SELECT id, name{kind}, description FROM {table} ORDER BY name")
+
+
+def missing_descriptions(db: Surreal, table: str, limit: int = 100) -> list[dict[str, Any]]:
+    """Interventions or conditions that have no plain-language description yet."""
+    if table not in ("intervention", "condition"):
+        raise ValueError(table)
+    return _one(db, f"SELECT * FROM {table} WHERE description = NONE ORDER BY name LIMIT $n",
+                {"n": limit})
+
+
+def set_description(db: Surreal, record: RecordID, description: str) -> None:
+    _one(db, "UPDATE $id SET description = $d", {"id": record, "d": description})
 
 
 # -- studies ------------------------------------------------------------------
@@ -243,15 +265,25 @@ def get_record(db: Surreal, record: RecordID) -> dict[str, Any] | None:
 
 
 def search(db: Surreal, text: str, limit: int = 20) -> dict[str, list[dict[str, Any]]]:
-    """Full-text search over intervention and condition names and synonyms."""
+    """Search intervention and condition names and synonyms.
+
+    Full-text matching handles word forms ("vaccines" finds "vaccine"); substring
+    matching handles half-typed words ("magnes" finds "Magnesium"). Results come in
+    order: exact name, name starting with the text, then everything else."""
     out = {}
     for table in ("intervention", "condition"):
         out[table] = _one(
             db,
-            f"""SELECT *, search::score(0) + search::score(1) AS score FROM {table}
+            f"""SELECT *,
+                    IF string::lowercase(name) = $lq {{ 0 }}
+                    ELSE IF string::starts_with(string::lowercase(name), $lq) {{ 1 }}
+                    ELSE {{ 2 }} AS rank
+                FROM {table}
                 WHERE name @0@ $q OR synonyms @1@ $q
-                ORDER BY score DESC LIMIT $n""",
-            {"q": text, "n": limit},
+                    OR string::contains(string::lowercase(name), $lq)
+                    OR synonyms.any(|$s| string::contains(string::lowercase($s), $lq))
+                ORDER BY rank, name LIMIT $n""",
+            {"q": text, "lq": text.strip().lower(), "n": limit},
         )
     return out
 

@@ -9,23 +9,27 @@
     --bg: #fafaf7; --surface: #ffffff; --text: #1c1f1d; --muted: #5f6763;
     --line: #dfe3df; --accent: #1f6f5c; --accent-soft: #e3f1ec;
     --good: #1f6f5c; --bad: #a3392b; --neutral: #5f6763; --warn: #8a5a00;
+    --i-soft: #eaf0fb; --i-text: #234a8a; --c-soft: #f7ece4; --c-text: #8a3f12;
+    --shadow: 0 8px 28px rgba(20, 30, 25, 0.16);
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #131614; --surface: #1b1f1d; --text: #e9ece9; --muted: #9aa39e;
       --line: #2e3531; --accent: #6fc7ae; --accent-soft: #1d3029;
       --good: #6fc7ae; --bad: #f0907f; --neutral: #9aa39e; --warn: #e0b35a;
+      --i-soft: #1c2638; --i-text: #9dbcf2; --c-soft: #33241a; --c-text: #f0b48c;
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
     }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
-    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
-  header h1 { font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; }
+  header h1 { font-size: 1.7rem; margin: 0; letter-spacing: -0.01em; }
   header h1 a { color: inherit; text-decoration: none; }
-  header p { margin: 4px 0 20px; color: var(--muted); }
+  header .intro { margin: 6px 0 20px; color: var(--muted); max-width: 62ch; }
   a { color: var(--accent); }
   input[type=search] {
     width: 100%; padding: 12px 14px; font: inherit; color: inherit;
@@ -34,68 +38,284 @@
   input[type=search]:focus-visible, a:focus-visible, button:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 2px;
   }
-  h2 { font-size: 1.1rem; margin: 28px 0 10px; }
+  label.search-label { display: block; font-weight: 600; margin-bottom: 6px; }
+  h2 { font-size: 1.25rem; margin: 32px 0 6px; }
+  h3 { font-size: 1.05rem; margin: 28px 0 8px; }
   .muted { color: var(--muted); }
   .small { font-size: 0.875rem; }
+  .lead { margin: 0 0 12px; color: var(--muted); }
   ul.plain { list-style: none; margin: 0; padding: 0; }
   .card {
-    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
-    padding: 12px 14px; margin-bottom: 8px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 10px;
   }
-  a.card { display: block; color: inherit; text-decoration: none; }
-  a.card:hover { border-color: var(--accent); }
-  .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+  .card.linked { position: relative; }
+  .card.linked:hover { border-color: var(--accent); }
+  .card.linked .stretch::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
   .title { font-weight: 600; }
+  a.title { color: inherit; text-decoration: none; }
   .tag {
     font-size: 0.8rem; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
     border: 1px solid var(--line); color: var(--muted);
   }
-  .tag.grade { background: var(--accent-soft); border-color: transparent; color: var(--text); }
   .tag.emerging { border-color: var(--warn); color: var(--warn); }
+
+  /* Type labels: blue for interventions, orange for conditions. */
+  .type {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 4px 2px 8px; border-radius: 999px;
+    white-space: nowrap;
+  }
+  .type.intervention { background: var(--i-soft); color: var(--i-text); }
+  .type.condition { background: var(--c-soft); color: var(--c-text); }
+  .type .kind { font-weight: 500; text-transform: none; letter-spacing: 0; }
+
+  /* The "?" buttons and their pop-up explanations. */
+  .help {
+    position: relative; z-index: 1; flex: none;
+    width: 20px; height: 20px; padding: 0; border-radius: 50%;
+    border: 1px solid currentColor; background: var(--surface); color: inherit;
+    font: 700 12px/18px system-ui, sans-serif; cursor: pointer; opacity: 0.8;
+  }
+  .help:hover { opacity: 1; }
+  .help-pop {
+    position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(360px, calc(100vw - 24px));
+    padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+    font-size: 0.925rem; line-height: 1.5;
+  }
+  .help-pop strong { display: block; margin-bottom: 4px; }
+  .help-pop p { margin: 0 0 6px; }
+  .help-pop p:last-child { margin-bottom: 0; }
+  .help-pop dl { margin: 6px 0 0; }
+  .help-pop dt { font-weight: 600; }
+  .help-pop dd { margin: 0 0 6px; }
+
+  /* One finding, read left to right: intervention, what it did, condition. */
+  .pair { display: grid; grid-template-columns: minmax(0, max-content) minmax(110px, 1fr) minmax(0, max-content); gap: 14px; align-items: center; }
+  .pair .end { max-width: 38vw; }
+  .end { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+  .end.right { align-items: flex-end; text-align: right; }
+  .end .name { font-weight: 650; font-size: 1.05rem; color: inherit; text-decoration: none; }
+  .end a.name:hover { text-decoration: underline; }
+  .verb {
+    display: flex; flex-direction: column; align-items: center; min-width: 120px; font-weight: 600;
+    font-size: 0.925rem; text-align: center;
+  }
+  .verb .across { display: flex; align-items: center; width: 100%; }
+  .verb .shaft { flex: 1; height: 2px; background: currentColor; border-radius: 1px; }
+  .verb .across svg { width: 12px; height: 14px; flex: none; margin-left: -1px; }
+  .pair.big .end .name { font-size: 1.3rem; }
+  .pair.big .verb { min-width: 160px; font-size: 1rem; }
+  @media (max-width: 560px) {
+    .pair { grid-template-columns: 1fr; gap: 6px; }
+    .pair .end { max-width: none; }
+    .end.right { align-items: flex-start; text-align: left; }
+    .verb { flex-direction: row; gap: 8px; min-width: 0; }
+    .verb .down { width: 14px; height: 28px; flex: none; order: -1; }
+    .verb .across { display: none; }
+  }
+  @media (min-width: 561px) { .verb .down { display: none; } }
   .dir-beneficial { color: var(--good); }
   .dir-harmful { color: var(--bad); }
   .dir-no_effect, .dir-mixed { color: var(--neutral); }
-  blockquote {
-    margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent);
+
+  .facts { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .meter { display: inline-flex; gap: 3px; vertical-align: middle; }
+  .meter i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--accent); }
+  .meter i.on { background: var(--accent); }
+  .facts .more { margin-left: auto; }
+  .sentence { font-size: 1.1rem; margin: 14px 0 6px; }
+
+  .legend { background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0 14px; }
+  .legend .pair { margin-top: 6px; }
+  .legend .end .name { font-weight: 500; font-style: italic; font-size: 0.95rem; }
+
+  .explain { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .explain .card p { margin: 6px 0 0; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-block; padding: 6px 12px; border-radius: 999px; text-decoration: none;
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
   }
+  .chip:hover { border-color: var(--accent); }
+
+  blockquote {
+    margin: 4px 0 8px; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent);
+  }
+  .label { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-top: 10px; }
+  .numbers { display: flex; gap: 8px; align-items: center; }
   footer {
     margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
-    color: var(--muted); font-size: 0.875rem;
+    color: var(--muted); font-size: 0.9rem;
   }
+  footer p { margin: 0 0 8px; }
 </style>
 </head>
 <body>
 <main>
   <header>
     <h1><a href="#/">Health Graph</a></h1>
-    <p>What published research says about drugs, vaccines, peptides, supplements and foods.</p>
-    <label class="small muted" for="q">Search a condition or an intervention</label>
-    <input id="q" type="search" placeholder="e.g. dementia, creatine, shingles vaccine" autocomplete="off">
+    <p class="intro">Scientists test whether things like medicines, vaccines, vitamins and foods
+      help with health problems. We collect what their studies found and show how sure we can be.</p>
+    <label class="search-label" for="q">Look up a health problem, or something people take</label>
+    <input id="q" type="search" placeholder="Try: dementia, magnesium, shingles vaccine" autocomplete="off">
   </header>
   <div id="view" aria-live="polite"></div>
   <footer>
-    Health Graph summarises published research and shows how strong the evidence is.
-    It does not make recommendations and is not medical advice.
-    Evidence grades are an automated heuristic based on study design. Claims are extracted
-    by a language model, and each one is shown with the passage it came from so you can check it.
+    <p><strong>This is not medical advice.</strong> It shows what studies found, not what anyone
+      should do. Always talk to a doctor before taking any medicine or supplement.</p>
+    <p>A computer program reads the studies and fills in this page, so it can make mistakes.
+      Every finding shows the study's own words, so you can check it.</p>
   </footer>
 </main>
+<div id="popovers"></div>
 <script>
 const view = document.getElementById("view");
 const input = document.getElementById("q");
 
-const GRADES = {
-  high: "High", moderate: "Moderate", low: "Low", very_low: "Very low", preclinical: "Preclinical",
+// ---------------------------------------------------------------------------
+// Words, in plain language
+// ---------------------------------------------------------------------------
+
+const KINDS = {
+  drug: "Medicine", vaccine: "Vaccine", peptide: "Peptide", supplement: "Supplement", food: "Food",
 };
-const DIRECTIONS = {
-  beneficial: "Beneficial", harmful: "Harmful", no_effect: "No effect", mixed: "Mixed results",
+
+// How sure we can be, from the evidence grade. dots: how many of 4 are filled.
+const SURE = {
+  high: { dots: 4, text: "Very sure" },
+  moderate: { dots: 3, text: "Fairly sure" },
+  low: { dots: 2, text: "Not very sure" },
+  very_low: { dots: 1, text: "Only a hint" },
+  preclinical: { dots: 1, text: "Only tested in animals or cells" },
 };
+
+// What the intervention did, read as the words on the arrow.
+const ARROW = {
+  beneficial: "may help with",
+  harmful: "may be bad for",
+  no_effect: "made no difference to",
+  mixed: "studies disagree about",
+};
+
+// What one study found.
+const FOUND = {
+  beneficial: "It helped", harmful: "It harmed", no_effect: "No difference", mixed: "Mixed results",
+};
+
+const RELATIONS = {
+  treatment: "Tried as a treatment", prevention: "Tried to prevent it",
+  risk: "Checked if it raises the risk", association: "Spotted a link",
+};
+
 const DESIGNS = {
-  meta_analysis: "Meta-analysis", systematic_review: "Systematic review", rct: "Randomised trial",
-  cohort: "Cohort study", case_control: "Case-control study", cross_sectional: "Cross-sectional study",
-  natural_experiment: "Natural experiment", case_report: "Case report", animal: "Animal study",
-  in_vitro: "Cell study", other: "Other design", unknown: "Design not stated",
+  meta_analysis: "Many studies combined", systematic_review: "Review of all the studies",
+  rct: "Fair test (randomised trial)", cohort: "Followed people over time",
+  case_control: "Compared people with and without it", cross_sectional: "One-time snapshot",
+  natural_experiment: "Natural experiment", case_report: "Report on one or a few people",
+  animal: "Animal study", in_vitro: "Cells in a lab", other: "Other kind of study",
+  unknown: "Kind of study not stated",
 };
+
+// Explanations shown by the "?" buttons. body: a paragraph, or a list of them;
+// list: [term, explanation] pairs.
+const HELP = {
+  intervention: {
+    title: "Intervention",
+    body: ["Something people take or do to try to change their health.",
+           "For example a medicine, a vaccine, a vitamin pill or a food."],
+  },
+  condition: {
+    title: "Condition",
+    body: ["A health problem, or something about your health that doctors can measure.",
+           "For example an illness like diabetes, a feeling like pain, or high blood pressure."],
+  },
+  kind: {
+    title: "Kinds of intervention",
+    list: [
+      ["Medicine", "A drug made to treat or prevent illness. Many need a doctor's prescription."],
+      ["Vaccine", "A shot that teaches your body to fight a germ before it can make you ill."],
+      ["Peptide", "A tiny piece of protein. Some are sold as treatments, often after very little testing."],
+      ["Supplement", "A pill, powder or drink that adds something to what you eat, like a vitamin or a mineral."],
+      ["Food", "Something you eat or drink as part of your normal meals."],
+    ],
+  },
+  arrow: {
+    title: "What the arrow means",
+    body: ["Read it like a sentence, from left to right: the intervention, then what it did, then the condition.",
+           "The words on the arrow say what the studies found: it may help, it may be bad, it made no difference, or the studies disagree.",
+           "“May” is there because one study can be wrong. Check how sure we are, too."],
+  },
+  sure: {
+    title: "How sure are we?",
+    body: "Some kinds of study are better at finding the truth than others. The dots show how strong the best studies behind a finding are.",
+    list: [
+      ["●●●● Very sure", "Strong studies, like fair tests or many studies combined, agree."],
+      ["●●●○ Fairly sure", "At least one strong study found it."],
+      ["●●○○ Not very sure", "Studies only watched what happened to people, without a fair test."],
+      ["●○○○ Only a hint", "Weak evidence, like a report about one person."],
+      ["●○○○ Animals or cells", "Not tested in people yet. What works in mice often doesn't work in people."],
+    ],
+    foot: "A computer works this out from the kinds of study. It is a rough guide, not a doctor's opinion.",
+  },
+  emerging: {
+    title: "New finding",
+    body: "Scientists have only recently started finding this, and it isn't well tested yet. Later studies might agree or disagree.",
+  },
+  study: {
+    title: "Study",
+    body: "A careful test or investigation by scientists, written up so other people can read it and check it.",
+  },
+  finding: {
+    title: "Finding",
+    body: "One thing a study says it found about an intervention and a condition. One study can have more than one finding.",
+  },
+  relation: {
+    title: "What the study was checking",
+    list: [
+      [RELATIONS.treatment, "Given to people who already had the condition, to see if it helps them."],
+      [RELATIONS.prevention, "Given to people without the condition, to see if fewer of them get it."],
+      [RELATIONS.risk, "Checked whether it makes the condition more likely."],
+      [RELATIONS.association, "Noticed that the two go together, but couldn't tell whether one causes the other."],
+    ],
+  },
+  design: {
+    title: "Kinds of study",
+    list: [
+      [DESIGNS.meta_analysis, "Adds up the results of many studies into one big answer. Often the strongest evidence."],
+      [DESIGNS.systematic_review, "Scientists found and read every study on the question, then summed up what they say."],
+      [DESIGNS.rct, "People are put into groups by chance, like tossing a coin. One group gets it and the other doesn't, then they compare. One of the fairest tests."],
+      [DESIGNS.natural_experiment, "Something in real life split people into groups almost by chance, so scientists could compare them almost like a fair test."],
+      [DESIGNS.cohort, "Scientists followed a big group of people for years and compared those who had it with those who didn't. Other differences between the people could explain the result."],
+      [DESIGNS.case_control, "Scientists compared people who have the condition with people who don't, and looked back at what they did before."],
+      [DESIGNS.cross_sectional, "Scientists looked at lots of people at one moment. It shows two things go together, not that one causes the other."],
+      [DESIGNS.case_report, "A report about just one person or a few people. Interesting, but weak evidence."],
+      [DESIGNS.animal, "Tested on animals such as mice, not people."],
+      [DESIGNS.in_vitro, "Tested on cells in a dish in a lab, not in living people."],
+    ],
+  },
+  people: {
+    title: "People in the study",
+    body: "How many people took part. Bigger studies are less likely to get a result by luck.",
+  },
+  preprint: {
+    title: "Not checked yet",
+    body: "This study was shared before other scientists checked it (a “preprint”). Checked studies are more trustworthy.",
+  },
+  numbers: {
+    title: "The numbers",
+    body: ["These are the exact results scientists use. You can skip them.",
+           "HR, RR and OR compare the chance of something happening in two groups: below 1 means less likely, above 1 means more likely.",
+           "The two numbers in brackets show the range the true answer is probably in. A small p (like 0.01) means the result is unlikely to be luck."],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Building blocks
+// ---------------------------------------------------------------------------
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -109,89 +329,250 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+function svg(markup) {
+  const wrap = document.createElement("span");
+  wrap.innerHTML = markup;
+  return wrap.firstElementChild;
+}
+
+// Replace the page content, skipping parts that are null or false.
+function show(...nodes) {
+  view.replaceChildren(...nodes.flat().filter(node => node != null && node !== false));
+}
+
 async function api(path) {
   const response = await fetch(path);
-  if (!response.ok) throw new Error(response.status === 404 ? "Not found." : "Something went wrong.");
+  if (!response.ok) throw new Error(response.status === 404 ? "We couldn't find that page." : "Something went wrong. Try again.");
   return response.json();
 }
 
-function plural(n, word) {
-  return `${n} ${n === 1 ? word : (word.endsWith("y") ? word.slice(0, -1) + "ies" : word + "s")}`;
+function plural(n, word, many) {
+  return `${n.toLocaleString()} ${n === 1 ? word : (many || word + "s")}`;
 }
 
-function linkCard(link, show) {
-  const title = show === "intervention" ? link.intervention_name
-    : show === "condition" ? link.condition_name
-    : `${link.intervention_name} → ${link.condition_name}`;
-  const designs = Object.entries(link.design_counts || {})
-    .sort((a, b) => b[1] - a[1])
-    .map(([design, n]) => `${n} × ${(DESIGNS[design] || design).toLowerCase()}`).join(", ");
-  return el("li", {},
-    el("a", { class: "card", href: `#/claims/${link.intervention}/${link.condition}` },
-      el("div", { class: "row" },
-        el("span", { class: "title" }, title),
-        el("span", { class: `dir-${link.direction}` }, DIRECTIONS[link.direction]),
-        el("span", { class: "tag grade" }, `Evidence: ${GRADES[link.evidence_grade].toLowerCase()}`),
-        link.is_emerging && el("span", { class: "tag emerging" }, "Emerging")),
-      el("div", { class: "small muted" },
-        `${plural(link.study_count, "study")}: ${designs}`,
-        link.last_seen ? ` · latest ${link.last_seen.slice(0, 7)}` : "")));
+// Lower-case a name for use mid-sentence, keeping names like "Alzheimer's" and "CKD".
+function inSentence(name) {
+  const first = name.split(" ")[0];
+  if (first.includes("'") || first.includes("’") || first.slice(1) !== first.slice(1).toLowerCase()) return name;
+  return name[0].toLowerCase() + name.slice(1);
 }
 
-function linkList(links, show, empty) {
+// One popover per explanation, opened by any "?" button that points at it.
+const popovers = document.getElementById("popovers");
+let invoker = null;
+
+function helpButton(key, label = HELP[key].title) {
+  const id = `help-${key}`;
+  if (!document.getElementById(id)) {
+    const item = HELP[key];
+    const body = [item.body].flat().filter(Boolean).map(text => el("p", {}, text));
+    const list = item.list && el("dl", {}, item.list.flatMap(([term, text]) => [el("dt", {}, term), el("dd", {}, text)]));
+    const pop = el("div", { class: "help-pop", id, popover: "", role: "dialog", "aria-label": item.title },
+      el("strong", {}, item.title), body, list, item.foot && el("p", { class: "small muted" }, item.foot));
+    pop.addEventListener("toggle", event => { if (event.newState === "open") place(pop); });
+    popovers.append(pop);
+  }
+  return el("button", {
+    class: "help", type: "button", popovertarget: id, "aria-label": `What does “${label}” mean?`,
+  }, "?");
+}
+
+function place(pop) {
+  if (!invoker) return;
+  const r = invoker.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12);
+  const below = r.bottom + 8;
+  const top = below + h > window.innerHeight - 12 && r.top - h - 8 > 12 ? r.top - h - 8 : below;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest(".help");
+  if (button) invoker = button;
+}, true);
+window.addEventListener("scroll", () => {
+  for (const pop of document.querySelectorAll(".help-pop:popover-open")) pop.hidePopover();
+}, { passive: true });
+
+// "Intervention ? · Supplement" or "Condition ?". kindHelp adds a "?" for the kind too.
+function typeLabel(table, kind, kindHelp = false) {
+  return el("span", { class: `type ${table}` },
+    table === "intervention" ? "Intervention" : "Condition",
+    helpButton(table),
+    kind && el("span", { class: "kind" }, `· ${KINDS[kind] || kind}`),
+    kind && kindHelp && helpButton("kind", KINDS[kind] || kind));
+}
+
+function sureMeter(grade, withHelp = true) {
+  const sure = SURE[grade];
+  return el("span", { class: "row" },
+    el("span", { class: "muted small" }, "How sure:"),
+    el("span", { class: "meter", role: "img", "aria-label": `${sure.dots} out of 4` },
+      [0, 1, 2, 3].map(i => el("i", { class: i < sure.dots ? "on" : null }))),
+    el("span", {}, sure.text),
+    withHelp && helpButton("sure"));
+}
+
+function arrow(direction, text = ARROW[direction]) {
+  return el("span", { class: `verb dir-${direction}` },
+    el("span", {}, text),
+    el("span", { class: "across", "aria-hidden": "true" }, el("span", { class: "shaft" }),
+      svg('<svg viewBox="0 0 12 14"><path d="M0 1 L12 7 L0 13 Z" fill="currentColor"/></svg>')),
+    svg('<svg class="down" viewBox="0 0 14 28" aria-hidden="true">'
+      + '<line x1="7" y1="2" x2="7" y2="20" stroke="currentColor" stroke-width="2"/>'
+      + '<path d="M1 16 L7 27 L13 16 Z" fill="currentColor"/></svg>'));
+}
+
+// Intervention, then the arrow with what it did, then the condition.
+function pairLine(link, big = false) {
+  return el("div", { class: `pair${big ? " big" : ""}` },
+    el("div", { class: "end" },
+      typeLabel("intervention", link.intervention_kind),
+      el("a", { class: "name", href: `#/intervention/${link.intervention}` }, link.intervention_name)),
+    arrow(link.direction),
+    el("div", { class: "end right" },
+      typeLabel("condition"),
+      el("a", { class: "name", href: `#/condition/${link.condition}` }, link.condition_name)));
+}
+
+function doing(name, kind) {
+  const n = inSentence(name);
+  if (kind === "vaccine") return /vaccin/i.test(n) ? `getting the ${n}` : `getting the ${n} vaccine`;
+  if (kind === "food") return `eating ${n}`;
+  return `taking ${n}`;
+}
+
+function sentence(link) {
+  const what = doing(link.intervention_name, link.intervention_kind);
+  const c = inSentence(link.condition_name);
+  return {
+    beneficial: `Studies suggest that ${what} may help with ${c}.`,
+    harmful: `Studies suggest that ${what} may make ${c} worse or more likely.`,
+    no_effect: `Studies found that ${what} made no clear difference to ${c}.`,
+    mixed: `Studies disagree about whether ${what} helps with ${c}.`,
+  }[link.direction];
+}
+
+function legend() {
+  return el("div", { class: "legend" },
+    el("div", { class: "row" }, el("strong", {}, "How to read each finding"), helpButton("arrow")),
+    el("div", { class: "pair" },
+      el("div", { class: "end" }, typeLabel("intervention"), el("span", { class: "name" }, "something people take")),
+      arrow("beneficial", "what it did"),
+      el("div", { class: "end right" }, typeLabel("condition"), el("span", { class: "name" }, "a health problem"))));
+}
+
+function linkCard(link) {
+  return el("li", { class: "card" },
+    pairLine(link),
+    el("div", { class: "facts row" },
+      sureMeter(link.evidence_grade),
+      link.is_emerging && el("span", { class: "row" }, el("span", { class: "tag emerging" }, "New finding"), helpButton("emerging")),
+      el("span", { class: "muted small" }, `From ${plural(link.study_count, "study", "studies")}`
+        + (link.last_seen ? `, newest ${link.last_seen.slice(0, 4)}` : "")),
+      el("a", { class: "more", href: `#/claims/${link.intervention}/${link.condition}` }, "See what the studies said →")));
+}
+
+function linkList(links, empty) {
   if (!links.length) return el("p", { class: "muted" }, empty);
-  return el("ul", { class: "plain" }, links.map(link => linkCard(link, show)));
+  return el("ul", { class: "plain" }, links.map(linkCard));
 }
+
+function entityCard(row, table) {
+  return el("li", { class: "card linked" },
+    el("div", { class: "row" },
+      typeLabel(table, row.kind),
+      el("a", { class: "title stretch", href: `#/${table}/${row.id}` }, row.name)),
+    row.description && el("p", { class: "small", style: "margin: 6px 0 0" }, row.description),
+    row.synonyms && row.synonyms.length
+      ? el("div", { class: "small muted" }, `Also called: ${row.synonyms.slice(0, 4).join(", ")}`) : null);
+}
+
+// ---------------------------------------------------------------------------
+// Pages
+// ---------------------------------------------------------------------------
 
 async function home() {
-  const [stats, emerging, all] = await Promise.all([
-    api("/api/stats"), api("/api/links?emerging=true"), api("/api/links"),
+  const [terms, emerging, all] = await Promise.all([
+    api("/api/terms"), api("/api/links?emerging=true"), api("/api/links"),
   ]);
-  view.replaceChildren(
-    el("p", { class: "small muted" },
-      `${plural(stats.link, "link")} from ${plural(stats.claim, "claim")} across ${plural(stats.study, "study")}.`),
-    el("h2", {}, "Emerging links"),
-    el("p", { class: "small muted" }, "Recent findings that are not yet well established."),
-    linkList(emerging, "pair", "No emerging links yet."),
-    el("h2", {}, "All links"),
-    linkList(all, "pair", "No links yet. Run the pipeline to add some."));
+  const chips = (rows, table) => el("div", { class: "chips" },
+    rows.map(row => el("a", { class: "chip", href: `#/${table}/${row.id}` }, row.name)));
+  show(
+    el("h2", { class: "row" }, "Health problems we look at", typeLabel("condition")),
+    chips(terms.condition, "condition"),
+    el("h2", { class: "row" }, "Things people take that we look at", typeLabel("intervention")),
+    chips(terms.intervention, "intervention"),
+    el("h2", { class: "row" }, "New findings", helpButton("emerging")),
+    el("p", { class: "lead" }, "Things scientists have only recently started to find. They might change as more studies come out."),
+    emerging.length ? legend() : null,
+    linkList(emerging, "No new findings yet."),
+    el("h2", {}, "All findings"),
+    el("p", { class: "lead" }, "Everything we have found so far, with the most-studied first."),
+    all.length ? legend() : null,
+    linkList(all, "Nothing here yet. We haven't finished reading the studies."));
 }
 
 async function search(text) {
   const found = await api(`/api/search?q=${encodeURIComponent(text)}`);
-  const section = (title, rows, table) => rows.length ? [
-    el("h2", {}, title),
-    el("ul", { class: "plain" }, rows.map(row => el("li", {},
-      el("a", { class: "card", href: `#/${table}/${row.id}` },
-        el("div", { class: "row" },
-          el("span", { class: "title" }, row.name),
-          row.kind && el("span", { class: "tag" }, row.kind)),
-        row.synonyms.length ? el("div", { class: "small muted" }, row.synonyms.slice(0, 5).join(", ")) : null)))),
+  const section = (title, lead, rows, table) => rows.length ? [
+    el("h2", { class: "row" }, title, typeLabel(table)),
+    el("p", { class: "lead" }, lead),
+    el("ul", { class: "plain" }, rows.map(row => entityCard(row, table))),
   ] : [];
   const nodes = [
-    ...section("Conditions", found.condition, "condition"),
-    ...section("Interventions", found.intervention, "intervention"),
+    ...section("Health problems", "Illnesses and other things about health that studies measure.", found.condition, "condition"),
+    ...section("Things people take", "Medicines, vaccines, supplements and foods.", found.intervention, "intervention"),
   ];
-  view.replaceChildren(...(nodes.length ? nodes : [el("p", { class: "muted" }, `Nothing found for "${text}".`)]));
+  show(...(nodes.length ? nodes
+    : [el("p", { class: "muted" }, `We didn't find anything called “${text}”. Try another word, or check the spelling.`)]));
 }
 
 async function entity(table, key) {
   const record = await api(`/api/${table}/${key}`);
-  const other = table === "condition" ? "intervention" : "condition";
-  view.replaceChildren(
-    el("h2", {}, record.name, record.kind ? el("span", { class: "tag" }, record.kind) : null),
-    record.synonyms.length ? el("p", { class: "small muted" }, `Also known as: ${record.synonyms.join(", ")}`) : null,
-    el("p", { class: "small muted" }, table === "condition"
-      ? "Interventions studied for this condition:" : "Conditions this has been studied for:"),
-    linkList(record.links, other, "No evidence collected yet."));
+  const isCondition = table === "condition";
+  show(
+    el("div", { style: "margin-top: 28px" }, typeLabel(table, record.kind, true)),
+    el("h2", { style: "margin-top: 6px" }, record.name),
+    el("p", { class: "sentence", style: "margin-top: 0" },
+      record.description || el("span", { class: "muted" }, "We don't have a simple explanation for this yet.")),
+    record.synonyms.length ? el("p", { class: "small muted" }, `Also called: ${record.synonyms.join(", ")}`) : null,
+    el("h3", {}, isCondition ? `What has been tested for ${inSentence(record.name)}?` : `What has ${inSentence(record.name)} been tested for?`),
+    record.links.length ? legend() : null,
+    linkList(record.links, "We haven't found any studies about this yet."));
 }
 
-function effect(claim) {
+function numbers(claim) {
   if (claim.effect_value == null) return null;
   let text = `${claim.effect_measure || "Effect"} ${claim.effect_value}`;
   if (claim.ci_low != null && claim.ci_high != null) text += ` (${claim.ci_low} to ${claim.ci_high})`;
   if (claim.p_value != null) text += `, p = ${claim.p_value}`;
-  return text;
+  return el("div", { class: "numbers small muted" }, `The numbers: ${text}`, helpButton("numbers"));
+}
+
+function claimCard(claim) {
+  return el("li", { class: "card" },
+    el("div", { class: "row" },
+      el("span", { class: `title dir-${claim.direction}` }, FOUND[claim.direction])),
+    el("div", { class: "row", style: "margin-top: 6px" },
+      el("span", { class: "tag" }, RELATIONS[claim.relation] || claim.relation), helpButton("relation", "what the study was checking"),
+      el("span", { class: "tag" }, DESIGNS[claim.design || "unknown"]), helpButton("design", "kind of study"),
+      claim.sample_size != null && [el("span", { class: "tag" }, plural(claim.sample_size, "person", "people")), helpButton("people")],
+      claim.is_preprint && [el("span", { class: "tag emerging" }, "Not checked by other scientists yet"), helpButton("preprint")]),
+    el("div", { class: "label" }, "In the study's own words"),
+    el("blockquote", {}, claim.quote),
+    claim.population && el("div", { class: "small" }, el("span", { class: "muted" }, "Who was studied: "), claim.population),
+    claim.dose && el("div", { class: "small" }, el("span", { class: "muted" }, "How much: "), claim.dose),
+    numbers(claim),
+    el("div", { class: "small", style: "margin-top: 8px" },
+      el("span", { class: "muted" }, "Read the study: "),
+      claim.study_url
+        ? el("a", { href: claim.study_url, rel: "noopener", target: "_blank" }, claim.study_title)
+        : claim.study_title,
+      el("span", { class: "muted" },
+        [claim.journal, claim.published_at && claim.published_at.slice(0, 4)].filter(Boolean).map(t => ` · ${t}`).join(""))));
 }
 
 async function claims(intervention, condition) {
@@ -199,44 +580,42 @@ async function claims(intervention, condition) {
     api(`/api/claims/${intervention}/${condition}`),
     api(`/api/intervention/${intervention}`), api(`/api/condition/${condition}`),
   ]);
-  const link = i.links.find(l => l.condition === condition);
-  view.replaceChildren(
-    el("h2", {},
-      el("a", { href: `#/intervention/${intervention}` }, i.name), " → ",
-      el("a", { href: `#/condition/${condition}` }, c.name)),
-    link ? el("p", { class: "row" },
-      el("span", { class: `dir-${link.direction}` }, DIRECTIONS[link.direction]),
-      el("span", { class: "tag grade" }, `Evidence: ${GRADES[link.evidence_grade].toLowerCase()}`),
-      link.is_emerging && el("span", { class: "tag emerging" }, "Emerging"),
-      el("span", { class: "small muted" }, `${plural(link.study_count, "study")}, ${plural(link.claim_count, "claim")}`)) : null,
-    rows.length ? el("ul", { class: "plain" }, rows.map(claim => el("li", { class: "card" },
-      el("div", { class: "row" },
-        el("span", { class: `title dir-${claim.direction}` }, DIRECTIONS[claim.direction]),
-        el("span", { class: "tag" }, claim.relation),
-        el("span", { class: "tag" }, DESIGNS[claim.design || "unknown"]),
-        claim.sample_size != null && el("span", { class: "tag" }, `n = ${claim.sample_size.toLocaleString()}`),
-        claim.is_preprint && el("span", { class: "tag emerging" }, "Preprint, not peer reviewed")),
-      el("blockquote", {}, claim.quote),
-      el("div", { class: "small muted" },
-        [effect(claim), claim.population, claim.dose].filter(Boolean).join(" · ")),
-      el("div", { class: "small" },
-        claim.study_url
-          ? el("a", { href: claim.study_url, rel: "noopener", target: "_blank" }, claim.study_title)
-          : claim.study_title,
-        el("span", { class: "muted" },
-          [claim.journal, claim.published_at && claim.published_at.slice(0, 7)].filter(Boolean).map(t => ` · ${t}`).join(""))))))
-      : el("p", { class: "muted" }, "No claims for this pair."));
+  const link = i.links.find(l => l.condition === condition) || {
+    intervention, condition, intervention_name: i.name, intervention_kind: i.kind,
+    condition_name: c.name, direction: "mixed",
+  };
+  const explainer = (record, table) => el("div", { class: "card" },
+    typeLabel(table, record.kind, true),
+    el("div", { class: "title", style: "margin-top: 4px" }, record.name),
+    el("p", { class: "small" }, record.description || "We don't have a simple explanation for this yet."));
+  show(
+    el("div", { class: "row", style: "margin-top: 28px" }, el("span", { class: "muted small" }, "How to read this"), helpButton("arrow")),
+    el("div", { class: "card", style: "margin-top: 6px" }, pairLine(link, true)),
+    el("p", { class: "sentence" }, sentence(link)),
+    link.evidence_grade ? el("div", { class: "row" },
+      sureMeter(link.evidence_grade),
+      link.is_emerging && el("span", { class: "row" }, el("span", { class: "tag emerging" }, "New finding"), helpButton("emerging")),
+      el("span", { class: "muted small" },
+        `From ${plural(link.study_count, "study", "studies")} with ${plural(link.claim_count, "finding")}`),
+      helpButton("finding")) : null,
+    el("h3", {}, "What are these?"),
+    el("div", { class: "explain" }, explainer(i, "intervention"), explainer(c, "condition")),
+    el("h3", { class: "row" }, "What each study found", helpButton("study")),
+    rows.length ? el("ul", { class: "plain" }, rows.map(claimCard))
+      : el("p", { class: "muted" }, "We haven't found any studies about this pair yet."));
 }
 
 async function route() {
+  for (const pop of document.querySelectorAll(".help-pop:popover-open")) pop.hidePopover();
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   try {
     if (parts[0] === "search" && parts[1]) { input.value = parts[1]; await search(parts[1]); }
     else if ((parts[0] === "condition" || parts[0] === "intervention") && parts[1]) await entity(parts[0], parts[1]);
     else if (parts[0] === "claims" && parts[2]) await claims(parts[1], parts[2]);
     else { input.value = ""; await home(); }
+    if (parts[0] !== "search") window.scrollTo(0, 0);
   } catch (error) {
-    view.replaceChildren(el("p", { class: "muted" }, error.message));
+    show(el("p", { class: "muted" }, error.message));
   }
 }
 
