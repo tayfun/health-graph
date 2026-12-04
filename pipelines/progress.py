@@ -15,12 +15,17 @@ DETAIL_LINES = 4
 
 _COLOURS = {"relevant": "32", "irrelevant": "31", "skipped": "33"}
 
+# Fold marks, as in a code editor: folded, unfolded, and the guide beside an unfolded body.
+_MARKS = ("▸", "▾", "│")
+_ASCII_MARKS = (">", "v", "|")
+
 
 class Progress:
     """Print one line per finished study: count, outcome and title.
 
-    With details on, the abstract (trimmed) and the model's reason follow on indented
-    lines. When stdin is a terminal, pressing d turns details on or off mid-run.
+    Each line starts with a fold mark. Unfolded, the abstract (trimmed) and the model's
+    reason follow beside a guide line. When stdin is a terminal, pressing d folds or
+    unfolds them mid-run.
     """
 
     def __init__(self, step: str, total: int, details: bool = False) -> None:
@@ -33,6 +38,11 @@ class Progress:
         self._stop = threading.Event()
         self._saved_tty = None
         self._lock = threading.Lock()
+        try:
+            "".join(_MARKS).encode(self._out.encoding or "ascii")
+            self._marks = _MARKS
+        except (UnicodeEncodeError, LookupError):
+            self._marks = _ASCII_MARKS
 
     def __enter__(self) -> Self:
         if self.total and sys.stdin.isatty():
@@ -44,7 +54,7 @@ class Progress:
             tty.setcbreak(fd)  # single key presses, no echo; Ctrl-C still works
             threading.Thread(target=self._read_keys, args=(fd,), daemon=True).start()
             self._write(self._dim(f"{self.step}: {self.total} studies. "
-                                  f"Press {TOGGLE_KEY} to show or hide abstracts."))
+                                  f"Press {TOGGLE_KEY} to unfold or fold abstracts."))
         return self
 
     def __exit__(self, *exc) -> None:
@@ -58,21 +68,24 @@ class Progress:
                reason: str | None = None) -> None:
         self.done += 1
         width = len(str(self.total))
+        folded, unfolded, guide = self._marks
         label = self._paint(f"{outcome:<10}", _COLOURS.get(outcome))
-        lines = [f"[{self.done:>{width}}/{self.total}] {label} {title}"]
+        body: list[str] = []
         if self.details:
-            indent = " " * (width * 2 + 4)
-            wrap = max(40, shutil.get_terminal_size().columns - len(indent))
+            pad = " " * (width * 2 + 5)  # puts the body under the outcome label
+            wrap = max(40, shutil.get_terminal_size().columns - len(pad) - 1)
             if abstract:
-                body = textwrap.wrap(" ".join(abstract.split()), wrap)
-                if len(body) > DETAIL_LINES:
-                    body = body[:DETAIL_LINES]
-                    body[-1] += " …"
-                lines += [self._dim(indent + line) for line in body]
+                text = textwrap.wrap(" ".join(abstract.split()), wrap)
+                if len(text) > DETAIL_LINES:
+                    text = text[:DETAIL_LINES]
+                    text[-1] += " …"
+                body += text
             if reason:
-                lines += [self._dim(indent + line)
-                          for line in textwrap.wrap(f"Why: {reason}", wrap)]
-        self._write("\n".join(lines))
+                body += textwrap.wrap(f"Why: {reason}", wrap)
+            body = [self._dim(guide + pad) + self._dim(line) for line in body]
+        mark = (unfolded if self.details else folded) if abstract or reason else " "
+        head = f"{self._dim(mark)} [{self.done:>{width}}/{self.total}] {label} {title}"
+        self._write("\n".join([head, *body]))
 
     def _read_keys(self, fd: int) -> None:
         while not self._stop.is_set():
@@ -82,7 +95,8 @@ class Progress:
             key = os.read(fd, 1).decode(errors="ignore").lower()
             if key == TOGGLE_KEY:
                 self.details = not self.details
-                self._write(self._dim(f"abstracts {'on' if self.details else 'off'}"))
+                state = "unfolded" if self.details else "folded"
+                self._write(self._dim(f"abstracts {state}"))
 
     def _write(self, text: str) -> None:
         with self._lock:

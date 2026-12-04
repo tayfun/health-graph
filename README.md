@@ -68,7 +68,7 @@ uv run python -m pipelines.run triage --limit 100
 uv run python -m pipelines.run extract --limit 100
 ```
 
-Both print a line per study with its title and outcome. Press `d` while they run to show or hide each study's abstract and the model's reason, or pass `--details` to start with them shown.
+Both print a line per study with its title and outcome. Each line has a fold mark (▸ folded, ▾ unfolded); press `d` while they run to unfold or fold each study's abstract and the model's reason, or pass `--details` to start unfolded.
 
 ```bash
 uv run python -m pipelines.run aggregate
