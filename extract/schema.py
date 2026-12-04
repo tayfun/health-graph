@@ -66,3 +66,13 @@ class Description(BaseModel):
     description: str = Field(
         description="One or two short sentences a 10-year-old can understand."
     )
+
+
+class DuplicateGroup(BaseModel):
+    keep: str = Field(description="The name to keep, exactly as listed.")
+    merge: list[str] = Field(description="Listed names that mean the same condition as keep.")
+    reason: str = Field(description="One short sentence.")
+
+
+class Duplicates(BaseModel):
+    groups: list[DuplicateGroup]

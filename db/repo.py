@@ -59,9 +59,11 @@ def upsert_condition(
     description: str | None = None,
 ) -> RecordID:
     rid = RecordID("condition", slug(name))
-    data = _clean({"name": name, "synonyms": synonyms or [], "xrefs": xrefs or [],
-                   "description": description})
+    data = _clean({"name": name, "xrefs": xrefs or [], "description": description})
+    # Synonyms are added to, never replaced, so names merged in are kept on re-seeding.
     _one(db, "UPSERT $id MERGE $data", {"id": rid, "data": data})
+    _one(db, "UPDATE $id SET synonyms = array::union(synonyms, $s)",
+         {"id": rid, "s": synonyms or []})
     for parent in broader or []:
         parent_id = RecordID("condition", slug(parent))
         _one(db, "UPSERT $id MERGE { name: $name }", {"id": parent_id, "name": parent})
@@ -101,6 +103,48 @@ def prune_conditions(db: Surreal, keep: list[str]) -> int:
         "DELETE condition WHERE count(<-claim) = 0 AND name NOTINSIDE $keep RETURN BEFORE",
         {"keep": keep},
     ))
+
+
+def merge_condition(db: Surreal, source: RecordID, target: RecordID) -> int:
+    """Move every claim and hierarchy edge from source to target, keep source's names
+    as synonyms of target, and delete source. Returns how many claims moved.
+
+    Edges cannot be re-pointed, so each is created again and the old one deleted;
+    if interrupted, running it again finishes the job."""
+    if source == target:
+        raise ValueError("cannot merge a condition into itself")
+    old = _one(db, "SELECT * FROM ONLY $id", {"id": source})
+    if old is None or _one(db, "SELECT VALUE id FROM ONLY $id", {"id": target}) is None:
+        raise LookupError(f"no such condition: {source if old is None else target}")
+    claims = _one(db, "SELECT * FROM claim WHERE out = $s", {"s": source})
+    for claim in claims:
+        data = {k: v for k, v in claim.items() if k not in ("id", "in", "out")}
+        _one(db, "RELATE $i->claim->$t CONTENT $data",
+             {"i": claim["in"], "t": target, "data": data})
+        _one(db, "DELETE $id", {"id": claim["id"]})
+    _one(
+        db,
+        """FOR $e IN (SELECT in, out FROM subtype_of WHERE in = $s OR out = $s) {
+               LET $child = IF $e.in = $s { $t } ELSE { $e.in };
+               LET $up = IF $e.out = $s { $t } ELSE { $e.out };
+               IF $child != $up {
+                   INSERT RELATION IGNORE INTO subtype_of { in: $child, out: $up };
+               };
+           };
+           DELETE subtype_of WHERE in = $s OR out = $s;""",
+        {"s": source, "t": target},
+    )
+    _one(
+        db,
+        """UPDATE $t SET
+               synonyms = array::union(synonyms, array::concat([$name], $syn)),
+               description = description ?? $desc""",
+        {"t": target, "name": old["name"], "syn": old.get("synonyms") or [],
+         "desc": old.get("description")},
+    )
+    _one(db, "DELETE link WHERE condition = $s", {"s": source})
+    _one(db, "DELETE $s", {"s": source})
+    return len(claims)
 
 
 def list_entities(db: Surreal, table: str) -> list[dict[str, Any]]:
@@ -271,6 +315,25 @@ def all_links(db: Surreal, limit: int = 200) -> list[dict[str, Any]]:
     return _one(
         db,
         f"SELECT {_LINK_FIELDS} FROM link ORDER BY study_count DESC LIMIT $n",
+        {"n": limit},
+    )
+
+
+def studies_with_findings(db: Surreal, limit: int = 500) -> list[dict[str, Any]]:
+    """Studies that gave at least one finding, newest first, each with its findings
+    as intervention-condition pairs."""
+    return _one(
+        db,
+        """SELECT * FROM (
+               SELECT id, title, url, design, journal, published_at, sample_size,
+                      is_preprint,
+                      (SELECT in AS intervention, in.name AS intervention_name,
+                              out AS condition, out.name AS condition_name,
+                              direction, confidence
+                       FROM claim WHERE study = $parent.id) AS findings
+               FROM study WHERE triage = 'relevant'
+           ) WHERE array::len(findings) > 0
+           ORDER BY published_at DESC LIMIT $n""",
         {"n": limit},
     )
 

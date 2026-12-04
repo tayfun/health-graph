@@ -96,6 +96,12 @@ def links(request: Request, emerging: bool = False):
     return plain(query(request, repo.emerging_links if emerging else repo.all_links))
 
 
+@app.get("/api/studies")
+def studies(request: Request):
+    """Every study that gave a finding, newest first."""
+    return plain(query(request, repo.studies_with_findings))
+
+
 @app.get("/api/{table}/{key}")
 def entity(request: Request, table: str, key: str):
     if table not in ("intervention", "condition"):

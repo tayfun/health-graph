@@ -50,6 +50,12 @@ def test_api(db):
         assert claim["quote"].startswith("Receiving the zoster vaccine")
         assert client.get("/api/claims/creatine/dementia").json() == []
 
+        (listed,) = client.get("/api/studies").json()
+        assert listed["title"] == "A natural experiment"
+        assert listed["design"] == "natural_experiment"
+        assert {(f["intervention_name"], f["condition"]) for f in listed["findings"]} == {
+            ("Herpes zoster vaccine", "dementia"), ("Creatine", "hypertension")}
+
 
 def test_query_signs_in_again_when_the_session_ends():
     import threading

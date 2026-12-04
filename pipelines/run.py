@@ -11,12 +11,16 @@ from ontology import seed
 from pipelines import steps
 
 STEPS = ("schema", "seed", "ingest", "triage", "extract", "describe", "aggregate", "stats",
-         "all")
+         "all", "duplicates", "merge")
+# Steps that "all" runs, in order.
+PIPELINE = STEPS[:STEPS.index("stats")]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Health Graph pipeline steps.")
     parser.add_argument("step", choices=STEPS)
+    parser.add_argument("name", nargs="?", help="merge: the condition to merge away")
+    parser.add_argument("--into", help="merge: the condition to keep")
     parser.add_argument("--limit", type=int, default=50,
                         help="studies per source and intervention (ingest), "
                              "or items per run (triage, extract, describe)")
@@ -26,9 +30,11 @@ def main() -> None:
     parser.add_argument("--details", action="store_true",
                         help="triage, extract, describe: start unfolded (press d to toggle)")
     args = parser.parse_args()
+    if args.step == "merge" and not (args.name and args.into):
+        parser.error('merge needs a name and --into, e.g. merge "Seizures" --into "Epilepsy"')
 
     with connect() as db:
-        for step in STEPS[:-2] if args.step == "all" else (args.step,):
+        for step in PIPELINE if args.step == "all" else (args.step,):
             print(f"{step}: {json.dumps(_run(db, step, args), default=str)}", flush=True)
 
 
@@ -43,11 +49,15 @@ def _run(db, step: str, args) -> object:
         return steps.aggregate(db)
     if step == "stats":
         return repo.counts(db)
+    if step == "merge":
+        return steps.merge(db, args.name, args.into)
     from extract.llm import Claude  # needs API credentials, so import only when used
 
     llm = Claude()
     if step == "extract":
         return steps.extract(db, llm, args.limit, args.details, args.redo)
+    if step == "duplicates":
+        return steps.duplicates(db, llm)
     run = {"triage": steps.triage, "describe": steps.describe}[step]
     return run(db, llm, args.limit, args.details)
 

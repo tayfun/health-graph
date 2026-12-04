@@ -1,10 +1,13 @@
 """End-to-end pipeline run on the embedded database with a stand-in for the model."""
 
+import pytest
+
 from db import repo
 from extract.llm import Declined
 from extract.schema import ExtractedClaim, Extraction, Triage
 from extract.validate import quote_in_text
 from ontology import seed
+from ontology.linker import Linker
 from pipelines import steps
 
 ABSTRACT = (
@@ -158,3 +161,45 @@ def test_redo_and_prune(db):
     assert repo.get_record(db, unused) is None
     assert repo.get_record(db, repo.upsert_condition(db, "Migraine")) is not None
     assert len(repo.list_terms(db, "condition")) == len(seed.condition_names())
+
+
+def test_merge_and_duplicates(db):
+    from extract.schema import DuplicateGroup, Duplicates
+    from ontology.linker import normalise
+
+    seed.apply(db)
+    cramps = repo.upsert_condition(db, "Leg cramps")
+    muscle = Linker(db, "condition").find("Muscle cramps")
+    creatine = Linker(db, "intervention").find("Creatine")
+    study_id, _ = repo.upsert_study(db, study("Creatine and cramps"))
+    repo.replace_claims(db, study_id, [{
+        "intervention": creatine, "condition": cramps, "relation": "treatment",
+        "direction": "beneficial", "quote": "Creatine had no effect on blood pressure.",
+        "confidence": 0.9, "extractor": "fake/v0"}])
+
+    class Tidy:
+        def duplicates(self, names, seeded):
+            assert "Leg cramps" in names and "Dementia" in seeded
+            return Duplicates(groups=[
+                DuplicateGroup(keep="Muscle cramps", merge=["Leg cramps", "No such name"],
+                               reason="Same thing."),
+                DuplicateGroup(keep="Dementia", merge=["dementia"], reason="Itself."),
+            ])
+
+    assert steps.duplicates(db, Tidy()) == [
+        {"merge": "Leg cramps", "into": "Muscle cramps", "reason": "Same thing."}]
+    assert repo.get_record(db, cramps) is not None  # suggestions change nothing
+
+    with pytest.raises(SystemExit, match="seeded"):
+        steps.merge(db, "Dementia", "Muscle cramps")
+    with pytest.raises(SystemExit, match="No condition"):
+        steps.merge(db, "Fits", "Muscle cramps")
+    result = steps.merge(db, "leg cramps", "Muscle cramps")
+    assert result["claims_moved"] == 1 and result["links"] == 1
+    assert Linker(db, "condition").find("Leg cramps") == muscle
+    assert [link["condition"] for link in repo.links_for(db, creatine)] == [muscle]
+    assert Linker(db, "condition").find("Seizures") == Linker(db, "condition").find("Epilepsy")
+    assert normalise("Idiopathic inflammatory myopathies") == normalise(
+        "idiopathic inflammatory myopathy")
+    assert normalise("Diabetes mellitus") == "diabete mellitus"  # "us" is not a plural
+    assert normalise("Osteoporosis") == "osteoporosis"

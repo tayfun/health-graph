@@ -87,6 +87,18 @@ uv run python -m pipelines.run describe
 uv run python -m pipelines.run aggregate
 ```
 
+Studies name the same condition in different ways, which splits its evidence. `duplicates` asks the model which conditions look like the same one and prints a `merge` command for each, changing nothing:
+
+```bash
+uv run python -m pipelines.run duplicates
+```
+
+Run the ones you agree with. A merge moves the claims, keeps the old name as a synonym so later extractions land on the kept condition, and recomputes the links. Seeded conditions can't be merged away; to make a name a synonym of one, add it in `ontology/seeds.json` and run `seed`.
+
+```bash
+uv run python -m pipelines.run merge "Seizures" --into "Epilepsy"
+```
+
 Then start the API and search page at http://localhost:8000:
 
 ```bash

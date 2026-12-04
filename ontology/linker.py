@@ -14,8 +14,15 @@ def normalise(text: str) -> str:
     """Case, punctuation and plural-insensitive key for matching names."""
     text = re.sub(r"['’]", "", text.lower())
     words = re.sub(r"[^a-z0-9]+", " ", text).split()
-    return " ".join(w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w
-                    for w in words)
+    return " ".join(_singular(w) for w in words)
+
+
+def _singular(word: str) -> str:
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"  # myopathies -> myopathy
+    if len(word) > 4 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        return word[:-1]
+    return word
 
 
 class Linker:

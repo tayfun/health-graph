@@ -128,6 +128,28 @@ Also report the study design and sample size when the text states them. For anim
 or cell studies use animal or in_vitro. If the text reports no findings about a \
 listed intervention, return an empty list of claims."""
 
+DUPLICATES_SYSTEM = """\
+You tidy the list of health conditions in an evidence database. Studies name \
+the same condition in different ways, which splits its evidence across pages.
+
+Find names in the list that mean the same condition, such as a plural and its \
+singular, "Seizures" and "Epilepsy", or "Menopause symptoms" and "Menopausal \
+symptoms". For each group, keep the broadest everyday name that is still \
+accurate, preferring one marked as seeded.
+
+Do not group a disease with a narrower disease that is diagnosed separately \
+("Dementia" and "Alzheimer's disease"), a condition with a different one it can \
+lead to ("Hypertension" and "Stroke"), or a measurement with a disease \
+("Muscle mass" and "Sarcopenia"). When unsure, leave the names apart: a wrong \
+merge mixes evidence about different things. Return no groups if nothing should \
+be merged."""
+
+
+def duplicates_user(names: list[str], seeded: set[str]) -> str:
+    return "Conditions:\n" + "\n".join(
+        f"- {n}{' (seeded)' if n in seeded else ''}" for n in names)
+
+
 DESCRIBE_SYSTEM = """\
 You write short explanations for a website that shows what medical research says \
 about medicines, vaccines, supplements and foods. Readers include children, so \

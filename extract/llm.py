@@ -7,7 +7,7 @@ import os
 import anthropic
 
 from extract import prompts
-from extract.schema import Description, Extraction, Triage
+from extract.schema import Description, Duplicates, Extraction, Triage
 
 TRIAGE_MODEL = os.environ.get("HG_TRIAGE_MODEL", "claude-haiku-5-5")
 EXTRACT_MODEL = os.environ.get("HG_EXTRACT_MODEL", "claude-opus-5-5")
@@ -50,6 +50,18 @@ class Claude:
             output_format=Description,
         )
         return _parsed(response).description.strip()
+
+    def duplicates(self, names: list[str], seeded: set[str]) -> Duplicates:
+        """Groups of condition names that mean the same condition."""
+        response = self.client.messages.parse(
+            model=self.extract_model,
+            max_tokens=8000,
+            output_config={"effort": "medium"},
+            system=prompts.DUPLICATES_SYSTEM,
+            messages=[{"role": "user", "content": prompts.duplicates_user(names, seeded)}],
+            output_format=Duplicates,
+        )
+        return _parsed(response)
 
     def extract(self, title: str, abstract: str | None, interventions: list[str],
                 conditions: list[str]) -> Extraction:

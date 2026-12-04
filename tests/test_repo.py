@@ -101,3 +101,26 @@ def test_claims_links_and_search(db):
     assert [r["id"] for r in repo.search(db, "shingles")["intervention"]] == [zoster]
     assert [r["id"] for r in repo.search(db, "alzheimer")["condition"]] == [ad]
     assert repo.search(db, "creatine") == {"intervention": [], "condition": []}
+
+
+def test_merge_condition(db):
+    zoster, ad, study = _seed(db)
+    alz = repo.upsert_condition(db, "Alzheimer dementia", ["AD dementia"],
+                                broader=["Dementia"], description="Old words.")
+    repo.replace_claims(db, study, [_claim(zoster, alz, outcome="diagnosis")])
+    assert repo.merge_condition(db, alz, ad) == 1
+    assert repo.get_record(db, alz) is None
+    rows = repo.claims_for_pair(db, zoster, ad)
+    assert len(rows) == 1 and rows[0]["outcome"] == "diagnosis"
+    assert rows[0]["study"] == study
+    merged = repo.get_record(db, ad)
+    assert {"Alzheimer disease", "Alzheimer dementia", "AD dementia"} <= set(merged["synonyms"])
+    assert merged["description"] == "Old words."  # filled only because it had none
+    parents = db.query("SELECT VALUE out FROM subtype_of WHERE in = $c",
+                       {"c": ad}).execute()[0]
+    assert parents == [RecordID("condition", "dementia")]
+    # Seeding again adds to the synonyms instead of replacing them.
+    repo.upsert_condition(db, "Alzheimer's disease", ["Alzheimer disease"])
+    assert "Alzheimer dementia" in repo.get_record(db, ad)["synonyms"]
+    with pytest.raises(LookupError):
+        repo.merge_condition(db, alz, ad)

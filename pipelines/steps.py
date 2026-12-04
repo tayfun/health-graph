@@ -151,6 +151,45 @@ def describe(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[
     return stats
 
 
+def merge(db: Surreal, source: str, target: str) -> dict[str, Any]:
+    """Merge one condition into another, by name or synonym, then recompute links.
+
+    A seeded condition cannot be merged away, since seeding would bring it back:
+    add its name as a synonym in ontology/seeds.json instead."""
+    conditions = Linker(db, "condition")
+    found = {name: conditions.find(name) for name in (source, target)}
+    missing = [name for name, rid in found.items() if rid is None]
+    if missing:
+        raise SystemExit(f"No condition named {', '.join(missing)}.")
+    if found[source] == found[target]:
+        raise SystemExit(f"{source} and {target} are already the same condition.")
+    seeded = {conditions.find(n) for n in seed.condition_names()}
+    if found[source] in seeded:
+        raise SystemExit(f"{source} is seeded: merge the other way, or edit "
+                         "ontology/seeds.json.")
+    moved = repo.merge_condition(db, found[source], found[target])
+    return {"claims_moved": moved, **aggregate(db)}
+
+
+def duplicates(db: Surreal, llm) -> list[dict[str, Any]]:
+    """Ask the model which conditions look like the same one, and print the merge
+    command for each. Nothing is changed: review them and run the ones you agree with."""
+    names = sorted(row["name"] for row in repo.list_terms(db, "condition"))
+    seeded = set(seed.condition_names())
+    conditions = Linker(db, "condition")
+    suggestions = []
+    for group in llm.duplicates(names, seeded).groups:
+        if conditions.find(group.keep) is None:
+            continue
+        for name in group.merge:
+            if conditions.find(name) in (None, conditions.find(group.keep)):
+                continue
+            suggestions.append({"merge": name, "into": group.keep, "reason": group.reason})
+            print(f'uv run python -m pipelines.run merge "{name}" --into "{group.keep}"'
+                  f"   # {group.reason}", flush=True)
+    return suggestions
+
+
 def aggregate(db: Surreal) -> dict[str, int]:
     """Recompute every link from the current claims, and delete conditions that no
     claim uses any more (re-extraction can leave some behind). Seeded ones stay."""
