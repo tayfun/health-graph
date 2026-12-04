@@ -42,13 +42,15 @@ def build_query(terms: list[str], strong: bool = False) -> str:
 
 
 def search(http: httpx.Client, query: str, limit: int, sort: str = "pub_date",
-           start: int = 0) -> tuple[list[str], int]:
+           start: int = 0, days: int | None = None) -> tuple[list[str], int]:
     """One page of PMIDs matching the query, and how many match in all. sort is
-    pub_date (newest first) or relevance."""
-    response = get(http, f"{EUTILS}/esearch.fcgi", {
-        **TOOL, "db": "pubmed", "term": query, "retmax": limit, "retstart": start,
-        "retmode": "json", "sort": sort,
-    })
+    pub_date (newest first) or relevance; days limits it to papers published in
+    that many days before today."""
+    params = {**TOOL, "db": "pubmed", "term": query, "retmax": limit, "retstart": start,
+              "retmode": "json", "sort": sort}
+    if days:
+        params |= {"datetype": "pdat", "reldate": days}
+    response = get(http, f"{EUTILS}/esearch.fcgi", params)
     time.sleep(PAUSE)
     result = response.json()["esearchresult"]
     return result["idlist"], int(result.get("count", 0))

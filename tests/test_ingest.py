@@ -157,8 +157,10 @@ def test_ingest_skips_stored_studies(db, monkeypatch):
     pages = {0: ["1", "2", "3"], 3: ["4", "5"]}
     asked = []
 
-    def search(http, query, limit, sort="pub_date", start=0):
-        asked.append((sort, start, "[pt]" in query))
+    def search(http, query, limit, sort="pub_date", start=0, days=None):
+        asked.append((sort, start, "[pt]" in query, days))
+        if days:  # the recent strong studies: 6 is cited most, then 7
+            return (["7", "1", "6", "8"], 4) if start == 0 else ([], 4)
         return pages.get(start, []), 5
 
     def fetch(http, pmids):
@@ -171,10 +173,17 @@ def test_ingest_skips_stored_studies(db, monkeypatch):
     monkeypatch.setattr(steps.pubmed, "search", search)
     monkeypatch.setattr(steps.pubmed, "fetch", fetch)
     monkeypatch.setattr(steps.ctgov, "search", trials)
+    monkeypatch.setattr(steps.icite, "citations",
+                        lambda http, pmids: {p: {"6": 90, "7": 40}.get(p, 0) for p in pmids})
+    monkeypatch.setattr(steps, "POOL", 1)
     stats = steps.ingest(db, limit=3, only="Creatine")
-    # The newest search pages past the stored PMID 2; the strongest search then finds
-    # only one more new paper, since 1, 3 and 4 are stored by then.
-    assert stats == {"Creatine": {"newest": 3, "strongest": 1, "trials": 2}}
-    assert ("pub_date", 3, False) in asked and ("relevance", 0, True) in asked
-    assert repo.existing_ids(db, "pmid", ["1", "3", "4", "5"]) == {"1", "3", "4", "5"}
+    # The newest search pages past the stored PMID 2 and stores 1, 3 and 4. Of the
+    # recent strong studies, 7, 6 and 8 are new, and they come in most cited first.
+    # The strongest search then finds only 5, since the rest are stored by then.
+    assert stats == {"Creatine": {"newest": 3, "impactful": 3, "strongest": 1, "trials": 2}}
+    assert ("pub_date", 3, False, None) in asked
+    assert ("relevance", 0, True, steps.RECENT_DAYS) in asked
+    assert ("relevance", 0, True, None) in asked
+    assert repo.existing_ids(db, "pmid", ["1", "3", "4", "5", "6", "7", "8"]) == {
+        "1", "3", "4", "5", "6", "7", "8"}
     assert repo.existing_ids(db, "nct_id", ["NCT1", "NCT3"]) == {"NCT1", "NCT3"}

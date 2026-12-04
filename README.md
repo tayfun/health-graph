@@ -59,9 +59,10 @@ uv run python -m pipelines.run seed
 uv run python -m pipelines.run ingest --limit 50
 ```
 
-For each intervention, ingest adds up to `--limit` studies from each of three searches, skipping studies already stored:
+For each intervention, ingest adds up to `--limit` studies from each of four searches, skipping studies already stored:
 
 - the newest PubMed papers;
+- recent, impactful studies: PubMed meta-analyses, systematic reviews and randomised trials from the last three years, most cited first, with citation counts from NIH's [iCite](https://icite.od.nih.gov/);
 - PubMed meta-analyses, systematic reviews and randomised trials, most relevant first, so established studies come in, not only recent ones;
 - ClinicalTrials.gov trials that have posted results, most recently updated first. Their results (each group's numbers and the comparisons between groups) become part of the study text, so they can be extracted like an abstract.
 

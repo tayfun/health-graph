@@ -12,7 +12,7 @@ from surrealdb import Surreal
 from db import repo
 from extract import prompts, validate
 from extract.llm import Declined
-from ingest import ctgov, pubmed
+from ingest import ctgov, icite, pubmed
 from ingest.common import client
 from ontology import seed
 from ontology.linker import Linker
@@ -21,37 +21,59 @@ from scoring import grade
 
 # How far back to page through search results looking for studies not stored yet.
 MAX_SCAN = 2000
+# The "impactful" search looks at strong studies from this many recent days, and
+# keeps the most cited of up to POOL times limit candidates.
+RECENT_DAYS = 3 * 365
+POOL = 8
 
 
 def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, Any]:
-    """Fetch studies for each seed intervention that are not stored yet: up to limit
-    of the newest PubMed papers, limit of its meta-analyses, systematic reviews and
-    randomised trials by relevance, and limit of ClinicalTrials.gov trials with
-    posted results. Each run goes further back, past what earlier runs stored."""
+    """Fetch studies for each seed intervention that are not stored yet, up to limit
+    from each of four searches:
+
+    - newest: the newest PubMed papers;
+    - impactful: meta-analyses, systematic reviews and randomised trials from the
+      last three years, most cited first (citation counts from iCite);
+    - strongest: those study types from any year, most relevant first;
+    - trials: ClinicalTrials.gov trials with posted results.
+
+    Each run goes further back, past what earlier runs stored."""
     stats: dict[str, Any] = {}
     with client() as http:
         for item in seed.load()["interventions"]:
             if only and only.lower() not in item["name"].lower():
                 continue
             terms = item["search_terms"]
-            counts = {}
-            for name, query, sort in (
-                    ("newest", pubmed.build_query(terms), "pub_date"),
-                    ("strongest", pubmed.build_query(terms, strong=True), "relevance")):
-                pmids = _new_pmids(db, http, query, sort, limit)
-                counts[name] = sum(repo.upsert_study(db, study)[1]
-                                   for study in pubmed.fetch(http, pmids))
+            strong = pubmed.build_query(terms, strong=True)
+            newest = _new_pmids(db, http, pubmed.build_query(terms), "pub_date", limit)
+            counts = {"newest": _store(db, http, newest)}
+            recent = _new_pmids(db, http, strong, "relevance", limit * POOL, RECENT_DAYS)
+            counts["impactful"] = _store(db, http, _most_cited(http, recent, limit))
+            counts["strongest"] = _store(
+                db, http, _new_pmids(db, http, strong, "relevance", limit))
             counts["trials"] = _new_trials(db, http, terms, limit)
             stats[item["name"]] = counts
     return stats
 
 
-def _new_pmids(db: Surreal, http, query: str, sort: str, want: int) -> list[str]:
+def _store(db: Surreal, http, pmids: list[str]) -> int:
+    """Fetch and store PubMed papers; returns how many were new."""
+    return sum(repo.upsert_study(db, study)[1] for study in pubmed.fetch(http, pmids))
+
+
+def _most_cited(http, pmids: list[str], want: int) -> list[str]:
+    """The want most cited of pmids; ties keep PubMed's relevance order."""
+    counts = icite.citations(http, pmids)
+    return sorted(pmids, key=lambda p: -counts[p])[:want]
+
+
+def _new_pmids(db: Surreal, http, query: str, sort: str, want: int,
+               days: int | None = None) -> list[str]:
     """Page through PubMed results until want IDs are found that are not stored yet."""
     found: list[str] = []
     start = 0
     while len(found) < want and start < MAX_SCAN:
-        page, total = pubmed.search(http, query, 100, sort, start)
+        page, total = pubmed.search(http, query, 100, sort, start, days)
         if not page:
             break
         known = repo.existing_ids(db, "pmid", page)
