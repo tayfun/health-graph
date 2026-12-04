@@ -633,7 +633,7 @@ function pairLine(link, big = false) {
 function doing(name, kind) {
   const n = inSentence(name);
   if (kind === "vaccine") return /vaccin/i.test(n) ? `getting the ${n}` : `getting the ${n} vaccine`;
-  if (kind === "food") return `eating ${n}`;
+  if (kind === "food") return `having ${n}`;
   return `taking ${n}`;
 }
 
