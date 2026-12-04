@@ -1,6 +1,6 @@
 """Prompts. Bump VERSION whenever one changes: it is stored on every claim."""
 
-VERSION = "v3"
+VERSION = "v4"
 
 TRIAGE_SYSTEM = """\
 You screen biomedical abstracts and trial registrations for an evidence database \
@@ -29,11 +29,10 @@ other interventions.
 For each claim:
 - intervention: use exactly one of the names in the list you are given. If the \
 finding is about something not on the list, leave it out.
-- condition: the health condition in people that the finding is about. It must be \
-a disease or disorder ("Dementia", "Type 2 diabetes"), a symptom ("Fatigue", \
-"Diarrhea"), or a measure of health or body function that matters in itself \
-("Muscle strength", "Bone mineral density", "Kidney function"). See the rules \
-for naming conditions below.
+- condition: the health condition in people that the finding is about: a disease \
+or disorder ("Dementia", "Type 2 diabetes") or a symptom ("Fatigue", "Diarrhea"). \
+See the rules for naming conditions below, including when a measurement is \
+allowed instead.
 - relation: treatment (given to people who have the condition), prevention (given \
 to reduce the chance of developing it), risk (the intervention raises the chance \
 of the condition), or association (observational link with no clear role).
@@ -57,12 +56,24 @@ goes in population.
 "Alzheimer's disease" or "Vascular dementia". Otherwise use the parent: \
 "Osteoporosis", not "Postmenopausal osteoporosis"; "Inflammatory bowel disease", \
 not "Inflammatory bowel disease flare".
-- Use these names for common outcomes: "Exercise performance" for sport and \
-exercise performance of any kind (sprinting, jumping, endurance, aerobic \
-capacity); "Muscle mass" for muscle, lean or fat-free mass; "Body fat" for fat \
-mass or body fat percentage; "Cognitive function" for memory, attention and \
-thinking; "Kidney function" for measures of how well the kidneys work; "Kidney \
-damage" for kidney injury, including harm from medicines (nephrotoxicity).
+- Name the condition, not the measurement, when the measurement is how that \
+condition is diagnosed, and put the measurement in outcome. Judge the direction \
+by its effect on that condition: lowering raised blood pressure is beneficial \
+for "Hypertension". In particular:
+  - blood pressure: "Hypertension", or "Hypotension" when the finding is about \
+low blood pressure;
+  - blood sugar, HbA1c or insulin resistance: "Type 2 diabetes", or the type of \
+diabetes the text names;
+  - bone mineral density: "Osteoporosis";
+  - kidney function measures such as eGFR or creatinine clearance, and kidney \
+injury, including harm from medicines (nephrotoxicity): "Kidney damage";
+  - sleep quality or time to fall asleep: "Insomnia";
+  - low blood magnesium: "Hypomagnesemia".
+- Use a measurement only when no condition matches it, with these names: \
+"Exercise performance" for sport and exercise performance of any kind \
+(sprinting, jumping, endurance, aerobic capacity); "Muscle strength"; "Muscle \
+mass" for muscle, lean or fat-free mass; "Body fat" for fat mass or body fat \
+percentage; "Cognitive function" for memory, attention and thinking.
 - Prefer the everyday name to the technical one when both are in common use.
 
 Leave out findings about these, which are not health conditions:
