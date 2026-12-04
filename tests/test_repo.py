@@ -1,0 +1,103 @@
+import pytest
+from surrealdb import RecordID
+from surrealdb.errors import SurrealError
+
+from db import repo
+
+
+def _seed(db):
+    zoster = repo.upsert_intervention(
+        db, "Recombinant zoster vaccine", "vaccine", ["Shingrix", "shingles vaccine"]
+    )
+    ad = repo.upsert_condition(db, "Alzheimer's disease", ["Alzheimer disease"], broader=["Dementia"])
+    study, _ = repo.upsert_study(
+        db, {"title": "A natural experiment", "source": "pubmed", "pmid": "1", "doi": "10.1/ABC"}
+    )
+    return zoster, ad, study
+
+
+def _claim(zoster, ad, **extra):
+    return {
+        "intervention": zoster,
+        "condition": ad,
+        "relation": "prevention",
+        "direction": "beneficial",
+        "quote": "reduced dementia diagnoses",
+        "confidence": 0.9,
+        "extractor": "test",
+        **extra,
+    }
+
+
+def test_slug():
+    assert repo.slug("Alzheimer's disease") == "alzheimers_disease"
+    assert repo.slug("  BPC-157 ") == "bpc_157"
+
+
+def test_upserts_are_idempotent(db):
+    _seed(db)
+    _seed(db)
+    assert repo.counts(db) == {"intervention": 1, "condition": 2, "study": 1, "claim": 0, "link": 0}
+    parents = db.query("SELECT VALUE ->subtype_of->condition.name FROM condition:alzheimers_disease").execute()[0]
+    assert parents == [["Dementia"]]
+
+
+def test_study_dedup_merges_identifiers(db):
+    first, created = repo.upsert_study(db, {"title": "T", "source": "pubmed", "pmid": "9"})
+    assert created
+    repo.set_triage(db, first, "relevant")
+    # Same paper from another source, matched by PMID, adds the DOI.
+    second, created = repo.upsert_study(
+        db, {"title": "Other title", "source": "europepmc", "pmid": "9", "doi": "10.5/XyZ"}
+    )
+    assert not created and second == first
+    row = repo.get_record(db, first)
+    assert row["doi"] == "10.5/xyz" and row["title"] == "T" and row["triage"] == "relevant"
+    assert repo.find_study(db, doi="10.5/XYZ") == first
+
+
+def test_studies_without_identifiers_do_not_collide(db):
+    repo.upsert_study(db, {"title": "A", "source": "medrxiv"})
+    repo.upsert_study(db, {"title": "B", "source": "medrxiv"})
+    assert repo.counts(db)["study"] == 2
+
+
+def test_schema_rejects_bad_data(db):
+    zoster, ad, study = _seed(db)
+    with pytest.raises(SurrealError):
+        repo.upsert_intervention(db, "Thing", "gadget")
+    with pytest.raises(SurrealError):
+        repo.upsert_study(db, {"title": "T", "source": "pubmed", "bogus": 1})
+    with pytest.raises(SurrealError):  # empty quote
+        repo.replace_claims(db, study, [_claim(zoster, ad, quote="  ")])
+    with pytest.raises(SurrealError):  # condition does not exist
+        repo.replace_claims(db, study, [_claim(zoster, RecordID("condition", "nope"))])
+
+
+def test_claims_links_and_search(db):
+    zoster, ad, study = _seed(db)
+    assert repo.replace_claims(db, study, [_claim(zoster, ad), _claim(zoster, ad)]) == 2
+    assert repo.replace_claims(db, study, [_claim(zoster, ad)]) == 1
+    assert repo.counts(db)["claim"] == 1
+
+    rows = repo.claims_with_studies(db)
+    assert rows[0]["intervention"] == zoster and rows[0]["study_id"] == study
+
+    link = {
+        "intervention": zoster, "condition": ad, "evidence_grade": "low",
+        "direction": "beneficial", "claim_count": 1, "study_count": 1,
+        "design_counts": {"natural_experiment": 1}, "is_emerging": True,
+        "recent_study_count": 1,
+    }
+    repo.replace_links(db, [link])
+    repo.replace_links(db, [link])
+    assert repo.counts(db)["link"] == 1
+    got = repo.links_for(db, ad)[0]
+    assert got["intervention_name"] == "Recombinant zoster vaccine"
+    assert got["design_counts"] == {"natural_experiment": 1}
+    assert len(repo.emerging_links(db)) == 1
+    assert repo.claims_for_pair(db, zoster, ad)[0]["study_title"] == "A natural experiment"
+
+    assert [r["id"] for r in repo.search(db, "shingles")["intervention"]] == [zoster]
+    assert [r["id"] for r in repo.search(db, "alzheimer")["condition"]] == [ad]
+    assert repo.search(db, "creatine") == {"intervention": [], "condition": []}

@@ -1,0 +1,256 @@
+"""Queries. This is the only module that contains SurrealQL."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any
+
+from surrealdb import RecordID, Surreal
+
+
+def slug(text: str) -> str:
+    """Stable record-ID key for a name: 'Alzheimer's disease' -> 'alzheimers_disease'."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    text = re.sub(r"['’]", "", text.lower())
+    return re.sub(r"[^a-z0-9]+", "_", text).strip("_")
+
+
+def _clean(data: dict[str, Any]) -> dict[str, Any]:
+    """Drop None values: optional fields must be absent, not NULL."""
+    return {k: v for k, v in data.items() if v is not None}
+
+
+def _one(db: Surreal, sql: str, params: dict[str, Any] | None = None) -> Any:
+    return db.query(sql, params or {}).execute()[0]
+
+
+# -- interventions and conditions -------------------------------------------
+
+
+def upsert_intervention(
+    db: Surreal,
+    name: str,
+    kind: str,
+    synonyms: list[str] | None = None,
+    xrefs: list[dict[str, str]] | None = None,
+    description: str | None = None,
+) -> RecordID:
+    rid = RecordID("intervention", slug(name))
+    data = _clean(
+        {
+            "name": name,
+            "kind": kind,
+            "synonyms": synonyms or [],
+            "xrefs": xrefs or [],
+            "description": description,
+        }
+    )
+    _one(db, "UPSERT $id MERGE $data", {"id": rid, "data": data})
+    return rid
+
+
+def upsert_condition(
+    db: Surreal,
+    name: str,
+    synonyms: list[str] | None = None,
+    xrefs: list[dict[str, str]] | None = None,
+    broader: list[str] | None = None,
+) -> RecordID:
+    rid = RecordID("condition", slug(name))
+    data = {"name": name, "synonyms": synonyms or [], "xrefs": xrefs or []}
+    _one(db, "UPSERT $id MERGE $data", {"id": rid, "data": data})
+    for parent in broader or []:
+        parent_id = RecordID("condition", slug(parent))
+        _one(db, "UPSERT $id MERGE { name: $name }", {"id": parent_id, "name": parent})
+        _one(
+            db,
+            "INSERT RELATION IGNORE INTO subtype_of { in: $child, out: $parent }",
+            {"child": rid, "parent": parent_id},
+        )
+    return rid
+
+
+def list_terms(db: Surreal, table: str) -> list[dict[str, Any]]:
+    """Every intervention or condition with its synonyms, for entity linking."""
+    if table not in ("intervention", "condition"):
+        raise ValueError(table)
+    return _one(db, f"SELECT id, name, synonyms FROM {table}")
+
+
+# -- studies ------------------------------------------------------------------
+
+_STUDY_KEYS = ("pmid", "doi", "nct_id")
+
+
+def find_study(db: Surreal, *, pmid: str | None = None, doi: str | None = None,
+               nct_id: str | None = None) -> RecordID | None:
+    """Find an existing study by any external identifier."""
+    rows = _one(
+        db,
+        """SELECT VALUE id FROM study
+           WHERE ($pmid != NONE AND pmid = $pmid)
+              OR ($doi != NONE AND doi = $doi)
+              OR ($nct != NONE AND nct_id = $nct)
+           LIMIT 1""",
+        {"pmid": pmid, "doi": doi.lower() if doi else None, "nct": nct_id},
+    )
+    return rows[0] if rows else None
+
+
+def upsert_study(db: Surreal, study: dict[str, Any]) -> tuple[RecordID, bool]:
+    """Insert a study, or merge into the existing one with the same identifier.
+
+    Returns the record ID and whether it was newly created. Merging only fills
+    fields the existing record lacks, so pipeline state is preserved.
+    """
+    data = _clean(study)
+    existing = find_study(db, **{k: data.get(k) for k in _STUDY_KEYS})
+    if existing is None:
+        row = _one(db, "CREATE study CONTENT $data", {"data": data})[0]
+        return row["id"], True
+    current = _one(db, "SELECT * FROM ONLY $id", {"id": existing})
+    missing = {k: v for k, v in data.items() if current.get(k) is None}
+    if missing:
+        _one(db, "UPDATE $id MERGE $data", {"id": existing, "data": missing})
+    return existing, False
+
+
+def studies_by_triage(db: Surreal, triage: str, limit: int = 100) -> list[dict[str, Any]]:
+    return _one(
+        db,
+        "SELECT * FROM study WHERE triage = $t ORDER BY created_at LIMIT $n",
+        {"t": triage, "n": limit},
+    )
+
+
+def studies_to_extract(db: Surreal, limit: int = 100) -> list[dict[str, Any]]:
+    return _one(
+        db,
+        """SELECT * FROM study WHERE triage = 'relevant' AND extracted_at = NONE
+           ORDER BY created_at LIMIT $n""",
+        {"n": limit},
+    )
+
+
+def set_triage(db: Surreal, study_id: RecordID, triage: str) -> None:
+    _one(db, "UPDATE $id SET triage = $t", {"id": study_id, "t": triage})
+
+
+def mark_extracted(db: Surreal, study_id: RecordID) -> None:
+    _one(db, "UPDATE $id SET extracted_at = time::now()", {"id": study_id})
+
+
+# -- claims -------------------------------------------------------------------
+
+
+def replace_claims(db: Surreal, study_id: RecordID, claims: list[dict[str, Any]]) -> int:
+    """Replace every claim from one study, so extraction can be re-run."""
+    _one(db, "DELETE claim WHERE study = $s", {"s": study_id})
+    for claim in claims:
+        data = _clean({**claim, "study": study_id})
+        source, target = data.pop("intervention"), data.pop("condition")
+        _one(
+            db,
+            "RELATE $source->claim->$target CONTENT $data",
+            {"source": source, "target": target, "data": data},
+        )
+    return len(claims)
+
+
+def claims_with_studies(db: Surreal) -> list[dict[str, Any]]:
+    """Every claim joined to the study fields that scoring needs."""
+    return _one(
+        db,
+        """SELECT in AS intervention, out AS condition, direction, relation,
+                  study AS study_id, study.design AS design,
+                  study.sample_size AS sample_size,
+                  study.published_at AS published_at,
+                  study.is_preprint AS is_preprint,
+                  study.is_retracted AS is_retracted
+           FROM claim""",
+    )
+
+
+# -- links --------------------------------------------------------------------
+
+
+def replace_links(db: Surreal, links: list[dict[str, Any]]) -> int:
+    """Replace the whole link table with freshly computed aggregates."""
+    _one(db, "DELETE link")
+    for link in links:
+        rid = RecordID("link", [link["intervention"], link["condition"]])
+        _one(db, "UPSERT $id CONTENT $data", {"id": rid, "data": _clean(link)})
+    return len(links)
+
+
+_LINK_FIELDS = """*, intervention.name AS intervention_name,
+                  intervention.kind AS intervention_kind,
+                  condition.name AS condition_name"""
+
+
+def links_for(db: Surreal, record: RecordID) -> list[dict[str, Any]]:
+    """Links for one intervention or one condition, strongest evidence first."""
+    field = "intervention" if record.table_name == "intervention" else "condition"
+    return _one(
+        db,
+        f"SELECT {_LINK_FIELDS} FROM link WHERE {field} = $r ORDER BY study_count DESC",
+        {"r": record},
+    )
+
+
+def emerging_links(db: Surreal, limit: int = 50) -> list[dict[str, Any]]:
+    return _one(
+        db,
+        f"""SELECT {_LINK_FIELDS} FROM link WHERE is_emerging = true
+            ORDER BY recent_study_count DESC LIMIT $n""",
+        {"n": limit},
+    )
+
+
+def all_links(db: Surreal, limit: int = 200) -> list[dict[str, Any]]:
+    return _one(
+        db,
+        f"SELECT {_LINK_FIELDS} FROM link ORDER BY study_count DESC LIMIT $n",
+        {"n": limit},
+    )
+
+
+def claims_for_pair(db: Surreal, intervention: RecordID, condition: RecordID) -> list[dict]:
+    """The claims behind one link, with their quotes and source studies."""
+    return _one(
+        db,
+        """SELECT *, study.title AS study_title, study.url AS study_url,
+                  study.design AS design, study.sample_size AS sample_size,
+                  study.published_at AS published_at,
+                  study.is_preprint AS is_preprint, study.journal AS journal
+           FROM claim WHERE in = $i AND out = $c
+           ORDER BY published_at DESC""",
+        {"i": intervention, "c": condition},
+    )
+
+
+def get_record(db: Surreal, record: RecordID) -> dict[str, Any] | None:
+    return _one(db, "SELECT * FROM ONLY $id", {"id": record})
+
+
+def search(db: Surreal, text: str, limit: int = 20) -> dict[str, list[dict[str, Any]]]:
+    """Full-text search over intervention and condition names and synonyms."""
+    out = {}
+    for table in ("intervention", "condition"):
+        out[table] = _one(
+            db,
+            f"""SELECT *, search::score(0) + search::score(1) AS score FROM {table}
+                WHERE name @0@ $q OR synonyms @1@ $q
+                ORDER BY score DESC LIMIT $n""",
+            {"q": text, "n": limit},
+        )
+    return out
+
+
+def counts(db: Surreal) -> dict[str, int]:
+    out = {}
+    for table in ("intervention", "condition", "study", "claim", "link"):
+        rows = _one(db, f"SELECT count() FROM {table} GROUP ALL")
+        out[table] = rows[0]["count"] if rows else 0
+    return out
