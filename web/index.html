@@ -6,65 +6,148 @@
 <title>Health Graph</title>
 <style>
   :root {
-    --bg: #fafaf7; --surface: #ffffff; --text: #1c1f1d; --muted: #5f6763;
-    --line: #dfe3df; --accent: #1f6f5c; --accent-soft: #e3f1ec;
-    --good: #1f6f5c; --bad: #a3392b; --neutral: #5f6763; --mixed: #7a4aa8; --warn: #8a5a00;
-    --i-soft: #eaf0fb; --i-text: #234a8a; --c-soft: #f7ece4; --c-text: #8a3f12;
-    --shadow: 0 8px 28px rgba(20, 30, 25, 0.16);
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f1f4f6; --text: #14202b; --muted: #5b6875;
+    --line: #e1e6eb; --line-strong: #cbd3da;
+    --brand: #0f5c63; --brand-ink: #ffffff; --accent: #0f6e76; --accent-soft: #e3f1f2;
+    --good: #18794e; --bad: #b4372b; --neutral: #5b6875; --mixed: #7048b0; --warn: #9a5b00;
+    --i-soft: #e8effc; --i-text: #234a8a; --c-soft: #fbeee5; --c-text: #8a3f12;
+    --shadow-sm: 0 1px 2px rgba(16, 32, 44, 0.06);
+    --shadow: 0 10px 30px rgba(16, 32, 44, 0.14);
+    --radius: 12px; --wide: 1120px; --nav-h: 64px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #131614; --surface: #1b1f1d; --text: #e9ece9; --muted: #9aa39e;
-      --line: #2e3531; --accent: #6fc7ae; --accent-soft: #1d3029;
-      --good: #6fc7ae; --bad: #f0907f; --neutral: #9aa39e; --mixed: #c4a2ec; --warn: #e0b35a;
-      --i-soft: #1c2638; --i-text: #9dbcf2; --c-soft: #33241a; --c-text: #f0b48c;
-      --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+      --bg: #0e1418; --surface: #151d22; --surface-2: #1b252b; --text: #e7edf1; --muted: #98a6b0;
+      --line: #26323a; --line-strong: #34434d;
+      --brand: #6cc4c9; --brand-ink: #0e1418; --accent: #6cc4c9; --accent-soft: #15302f;
+      --good: #5fd09a; --bad: #f2917f; --neutral: #98a6b0; --mixed: #c3a5f0; --warn: #e6b45c;
+      --i-soft: #1b2639; --i-text: #a2c0f4; --c-soft: #33241a; --c-text: #f0b48c;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
     }
   }
   * { box-sizing: border-box; }
+  html { scroll-padding-top: calc(var(--nav-h) + 16px); }
   body {
     margin: 0; background: var(--bg); color: var(--text);
-    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font: 16px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   }
-  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
-  header h1 { font-size: 1.7rem; margin: 0; letter-spacing: -0.01em; }
-  header h1 a { color: inherit; text-decoration: none; }
-  header .intro { margin: 6px 0 20px; color: var(--muted); max-width: 62ch; }
-  a { color: var(--accent); }
-  input[type=search] {
-    width: 100%; padding: 12px 14px; font: inherit; color: inherit;
-    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  a { color: var(--accent); text-underline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: var(--wide); margin: 0 auto; padding: 0 24px; }
+
+  /* Navigation bar */
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
+    border-bottom: 1px solid var(--line);
   }
-  input[type=search]:focus-visible, a:focus-visible, button:focus-visible {
-    outline: 2px solid var(--accent); outline-offset: 2px;
+  .topbar .wrap { display: flex; align-items: center; gap: 28px; min-height: var(--nav-h); }
+  .brand {
+    display: inline-flex; align-items: center; gap: 10px; flex: none;
+    color: var(--text); text-decoration: none; font-weight: 700; font-size: 1.08rem; letter-spacing: -0.01em;
   }
-  label.search-label { display: block; font-weight: 600; margin-bottom: 6px; }
-  h2 { font-size: 1.25rem; margin: 32px 0 6px; }
-  h3 { font-size: 1.05rem; margin: 28px 0 8px; }
+  .brand .mark {
+    width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+    background: var(--brand); color: var(--brand-ink);
+  }
+  .brand .mark svg { width: 18px; height: 18px; }
+  .nav { display: flex; gap: 2px; }
+  .nav a {
+    padding: 8px 12px; border-radius: 8px; color: var(--muted); text-decoration: none;
+    font-weight: 550; font-size: 0.95rem; white-space: nowrap;
+  }
+  .nav a:hover { color: var(--text); background: var(--surface-2); }
+  .nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+  .search { position: relative; margin-left: auto; flex: 0 1 320px; min-width: 230px; }
+  .search svg {
+    position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    width: 16px; height: 16px; color: var(--muted); pointer-events: none;
+  }
+  .search input {
+    width: 100%; height: 40px; padding: 0 12px 0 36px; font: inherit; font-size: 0.95rem; color: inherit;
+    background: var(--surface-2); border: 1px solid transparent; border-radius: 10px;
+  }
+  .search input::placeholder { color: var(--muted); }
+  .search input:focus { outline: none; background: var(--surface); border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft); }
+  @media (max-width: 980px) {
+    .topbar .wrap { flex-wrap: wrap; gap: 10px 16px; padding-top: 10px; padding-bottom: 6px; }
+    .search { flex: 1 1 200px; }
+    .nav { order: 3; flex-basis: 100%; overflow-x: auto; margin: 0 -8px; scrollbar-width: none; }
+    .nav::-webkit-scrollbar { display: none; }
+  }
+
+  /* Page structure */
+  main { padding: 32px 0 72px; min-height: 60vh; }
+  .hero { padding: 40px 0 8px; }
+  .hero h1 { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 14px; max-width: 20ch; }
+  .hero p { font-size: 1.12rem; color: var(--muted); max-width: 60ch; margin: 0 0 24px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .button {
+    display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 10px;
+    font: inherit; font-weight: 600; font-size: 0.95rem; text-decoration: none; cursor: pointer;
+    border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+  }
+  .button:hover { border-color: var(--accent); }
+  .button.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .button.primary:hover { filter: brightness(1.08); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 36px 0 8px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow-sm); }
+  .stat b { display: block; font-size: 1.7rem; letter-spacing: -0.02em; line-height: 1.2; }
+  .stat span { color: var(--muted); font-size: 0.9rem; }
+  .page-head { margin: 8px 0 22px; }
+  .page-head h1 { font-size: 1.9rem; letter-spacing: -0.02em; line-height: 1.2; margin: 6px 0 8px; }
+  .page-head p { color: var(--muted); margin: 0; max-width: 68ch; font-size: 1.05rem; }
+  .crumbs { font-size: 0.875rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
+  .crumbs a { color: var(--muted); text-decoration: none; }
+  .crumbs a:hover { color: var(--accent); }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 44px 0 14px; }
+  .section-head h2 { margin: 0; }
+  .section-head a { font-weight: 600; font-size: 0.95rem; text-decoration: none; white-space: nowrap; }
+  h2 { font-size: 1.3rem; letter-spacing: -0.01em; margin: 36px 0 8px; }
+  h3 { font-size: 1.08rem; margin: 30px 0 10px; }
   .muted { color: var(--muted); }
   .small { font-size: 0.875rem; }
-  .lead { margin: 0 0 12px; color: var(--muted); }
+  .lead { margin: 0 0 14px; color: var(--muted); }
   ul.plain { list-style: none; margin: 0; padding: 0; }
-  .card {
-    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
-    padding: 14px 16px; margin-bottom: 10px;
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 16px; }
+  .toolbar input, .toolbar select {
+    height: 38px; padding: 0 12px; font: inherit; font-size: 0.95rem; color: inherit;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px;
   }
-  .card.linked { position: relative; }
-  .card.linked:hover { border-color: var(--accent); }
-  .card.linked .stretch::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+  .toolbar input { flex: 1 1 240px; max-width: 360px; }
+  .toolbar .count { margin-left: auto; color: var(--muted); font-size: 0.9rem; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; margin-bottom: 12px; box-shadow: var(--shadow-sm);
+  }
+  .card.linked { position: relative; transition: border-color .15s, box-shadow .15s, transform .15s; }
+  .card.linked:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+  .card.linked .stretch::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .grid .card { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .grid .card .desc {
+    margin: 0; color: var(--muted); font-size: 0.925rem;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .grid .card .foot { margin-top: auto; align-self: stretch; padding-top: 8px; font-size: 0.85rem; color: var(--muted); }
   .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-  .title { font-weight: 600; }
+  .title { font-weight: 650; }
   a.title { color: inherit; text-decoration: none; }
   .tag {
-    font-size: 0.8rem; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
-    border: 1px solid var(--line); color: var(--muted);
+    font-size: 0.78rem; padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+    background: var(--surface-2); border: 1px solid var(--line); color: var(--muted);
   }
-  .tag.emerging { border-color: var(--warn); color: var(--warn); }
+  .tag.emerging { border-color: color-mix(in srgb, var(--warn) 50%, transparent); color: var(--warn); background: transparent; }
 
   /* Type labels: blue for interventions, orange for conditions. */
   .type {
-    display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 4px 2px 8px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 650;
+    text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 4px 2px 8px; border-radius: 999px;
     white-space: nowrap;
   }
   .type.intervention { background: var(--i-soft); color: var(--i-text); }
@@ -74,16 +157,16 @@
   /* The "?" buttons and their pop-up explanations. */
   .help {
     position: relative; z-index: 1; flex: none;
-    width: 20px; height: 20px; padding: 0; border-radius: 50%;
-    border: 1px solid currentColor; background: var(--surface); color: inherit;
-    font: 700 12px/18px system-ui, sans-serif; cursor: pointer; opacity: 0.8;
+    width: 18px; height: 18px; padding: 0; border-radius: 50%;
+    border: 1px solid currentColor; background: transparent; color: inherit;
+    font: 700 11px/16px system-ui, sans-serif; cursor: pointer; opacity: 0.7;
   }
   .help:hover { opacity: 1; }
   .help-pop {
     position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(360px, calc(100vw - 24px));
-    padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius);
     background: var(--surface); color: var(--text); box-shadow: var(--shadow);
-    font-size: 0.925rem; line-height: 1.5;
+    font-size: 0.9rem; line-height: 1.5;
   }
   .help-pop strong { display: block; margin-bottom: 4px; }
   .help-pop p { margin: 0 0 6px; }
@@ -98,17 +181,18 @@
   .end { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
   .end.right { align-items: flex-end; text-align: right; }
   .end .name { font-weight: 650; font-size: 1.05rem; color: inherit; text-decoration: none; }
-  .end a.name:hover { text-decoration: underline; }
+  .end a.name:hover { color: var(--accent); }
   .verb {
     display: flex; flex-direction: column; align-items: center; min-width: 120px; font-weight: 600;
-    font-size: 0.925rem; text-align: center;
+    font-size: 0.9rem; text-align: center;
   }
   .verb .across { display: flex; align-items: center; width: 100%; }
   .verb .shaft { flex: 1; height: 2px; background: currentColor; border-radius: 1px; }
   .verb .across svg { width: 12px; height: 14px; flex: none; margin-left: -1px; }
-  .pair.big .end .name { font-size: 1.3rem; }
+  .pair.big .end .name { font-size: 1.35rem; }
   .pair.big .verb { min-width: 160px; font-size: 1rem; }
   @media (max-width: 560px) {
+    .wrap { padding: 0 16px; }
     .pair { grid-template-columns: 1fr; gap: 6px; }
     .pair .end { max-width: none; }
     .end.right { align-items: flex-start; text-align: left; }
@@ -122,70 +206,130 @@
   .dir-no_effect { color: var(--neutral); }
   .dir-mixed { color: var(--mixed); }
 
-  .facts { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .facts { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 0.925rem; }
   .meter { display: inline-flex; gap: 3px; vertical-align: middle; }
-  .meter i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--accent); }
+  .meter i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--accent); }
   .meter i.on { background: var(--accent); }
-  .facts .more { margin-left: auto; }
-  .sentence { font-size: 1.1rem; margin: 14px 0 6px; }
+  .facts .more { margin-left: auto; font-weight: 600; text-decoration: none; }
+  .sentence { font-size: 1.1rem; margin: 16px 0 8px; }
+  .summary { display: grid; gap: 4px; }
 
-  .legend { background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0 14px; }
+  .legend { background: var(--accent-soft); border-radius: var(--radius); padding: 12px 16px; margin: 10px 0 14px; }
   .legend .pair { margin-top: 6px; }
   .legend .end .name { font-weight: 500; font-style: italic; font-size: 0.95rem; }
 
-  .explain { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .explain { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .explain .card { margin: 0; }
   .explain .card p { margin: 6px 0 0; }
 
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip {
-    display: inline-block; padding: 6px 12px; border-radius: 999px; text-decoration: none;
-    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; text-decoration: none;
+    border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 0.95rem;
+    box-shadow: var(--shadow-sm);
   }
-  .chip:hover { border-color: var(--accent); }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .chip small { color: var(--muted); font-size: 0.8rem; }
   .more-button {
-    margin-top: 10px; padding: 6px 14px; font: inherit; font-size: 0.925rem; cursor: pointer;
-    color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 999px;
+    margin-top: 10px; padding: 7px 16px; font: inherit; font-size: 0.925rem; font-weight: 600; cursor: pointer;
+    color: var(--accent); background: transparent; border: 1px solid var(--line-strong); border-radius: 10px;
+  }
+  .more-button:hover { border-color: var(--accent); }
+
+  /* Studies list */
+  .study-row .meta { font-size: 0.875rem; color: var(--muted); }
+  .study-row .title { font-size: 1.02rem; line-height: 1.4; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; text-decoration: none;
+    padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); background: var(--surface-2);
+  }
+  .pill:hover { border-color: var(--accent); }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+
+  /* About page */
+  .steps { counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .steps .card { margin: 0; }
+  .steps .card::before {
+    counter-increment: step; content: counter(step); display: grid; place-items: center;
+    width: 28px; height: 28px; border-radius: 8px; margin-bottom: 8px;
+    background: var(--accent-soft); color: var(--accent); font-weight: 700;
+  }
+  .steps .card p { margin: 4px 0 0; color: var(--muted); font-size: 0.95rem; }
+  .prose { max-width: 72ch; }
+  .notice {
+    border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--surface));
+    border-radius: var(--radius); padding: 14px 16px;
   }
 
   blockquote {
-    margin: 4px 0 8px; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent);
+    margin: 4px 0 8px; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent); color: var(--text);
   }
-  .label { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-top: 10px; }
+  .label { font-size: 0.75rem; font-weight: 650; color: var(--muted); margin-top: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
   .numbers { display: flex; gap: 8px; align-items: center; }
   .measured-list { margin: 2px 0 6px; }
-  .measured { padding: 6px 0; border-top: 1px solid var(--line); }
+  .measured { padding: 8px 0; border-top: 1px solid var(--line); }
   .measured:first-child { border-top: 0; padding-top: 2px; }
   .measured .what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
   .measured .outcome { font-weight: 600; }
-  .measured .explanation { margin: 4px 0 2px; font-size: 1.02rem; }
+  .measured .explanation { margin: 4px 0 2px; }
   .result {
-    font-size: 0.8rem; font-weight: 650; padding: 1px 9px; border-radius: 999px;
+    font-size: 0.78rem; font-weight: 650; padding: 1px 9px; border-radius: 999px;
     border: 1.5px solid currentColor; white-space: nowrap;
   }
-  footer {
-    margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
-    color: var(--muted); font-size: 0.9rem;
-  }
-  footer p { margin: 0 0 8px; }
+  .empty { padding: 28px; text-align: center; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: var(--radius); }
+
+  .site-footer { border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 0.9rem; }
+  .site-footer .wrap { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; padding-top: 28px; padding-bottom: 36px; }
+  .site-footer p { margin: 0 0 8px; }
+  .site-footer strong { color: var(--text); }
+  .site-footer nav { display: grid; gap: 6px; align-content: start; }
+  .site-footer nav a { color: var(--muted); text-decoration: none; }
+  .site-footer nav a:hover { color: var(--accent); }
+  @media (max-width: 700px) { .site-footer .wrap { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1><a href="#/">Health Graph</a></h1>
-    <p class="intro">Scientists test whether things like medicines, vaccines, vitamins and foods
-      help with health problems. We collect what their studies found and show how sure we can be.</p>
-    <label class="search-label" for="q">Look up a health problem, or something people take</label>
-    <input id="q" type="search" placeholder="Try: dementia, magnesium, shingles vaccine" autocomplete="off">
-  </header>
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="#/" aria-label="Health Graph, home">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="19" cy="16" r="2.2"/><path d="M6.4 15.3 10.7 8M13.4 8l4.3 6.1M7.2 17.2h9.6"/></svg></span>
+      Health Graph
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#/conditions" data-nav="conditions">Health problems</a>
+      <a href="#/treatments" data-nav="treatments">Treatments</a>
+      <a href="#/findings" data-nav="findings">Findings</a>
+      <a href="#/studies" data-nav="studies">Studies</a>
+      <a href="#/about" data-nav="about">How it works</a>
+    </nav>
+    <form class="search" role="search" onsubmit="return false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <label for="q" class="visually-hidden" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search health problems</label>
+      <input id="q" type="search" placeholder="Search health problems" autocomplete="off">
+    </form>
+  </div>
+</header>
+<main class="wrap">
   <div id="view" aria-live="polite"></div>
-  <footer>
-    <p><strong>This is not medical advice.</strong> It shows what studies found, not what anyone
-      should do. Always talk to a doctor before taking any medicine or supplement.</p>
-    <p>A computer program reads the studies and fills in this page, so it can make mistakes.
-      Every finding shows the study's own words, so you can check it.</p>
-  </footer>
 </main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div>
+      <p><strong>This is not medical advice.</strong> It shows what studies found, not what anyone
+        should do. Always talk to a doctor before taking any medicine or supplement.</p>
+      <p>A computer program reads the studies and fills in these pages, so it can make mistakes.
+        Every finding shows the study's own words, so you can check it.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="#/conditions">Health problems</a>
+      <a href="#/treatments">Treatments</a>
+      <a href="#/findings">Findings</a>
+      <a href="#/studies">Studies</a>
+      <a href="#/about">How it works</a>
+    </nav>
+  </div>
+</footer>
 <div id="popovers"></div>
 <script>
 const view = document.getElementById("view");
@@ -512,18 +656,8 @@ function linkCard(link) {
 }
 
 function linkList(links, empty) {
-  if (!links.length) return el("p", { class: "muted" }, empty);
+  if (!links.length) return emptyBox(empty);
   return el("ul", { class: "plain" }, links.map(linkCard));
-}
-
-function entityCard(row, table) {
-  return el("li", { class: "card linked" },
-    el("div", { class: "row" },
-      typeLabel(table, row.kind),
-      el("a", { class: "title stretch", href: `#/${table}/${row.id}` }, row.name)),
-    row.description && el("p", { class: "small", style: "margin: 6px 0 0" }, row.description),
-    row.synonyms && row.synonyms.length
-      ? el("div", { class: "small muted" }, `Also called: ${row.synonyms.slice(0, 4).join(", ")}`) : null);
 }
 
 // ---------------------------------------------------------------------------
@@ -539,37 +673,208 @@ function firstFew(nodes, few, wrap, label) {
   return [box, button];
 }
 
-async function home() {
-  const [terms, emerging, all] = await Promise.all([
-    api("/api/terms"), api("/api/links?emerging=true"), api("/api/links"),
-  ]);
-  // Most-studied first, so the first few chips are the ones with something to show.
-  const studies = {};
-  for (const link of all) {
-    studies[link.intervention] = (studies[link.intervention] || 0) + link.study_count;
-    studies[link.condition] = (studies[link.condition] || 0) + link.study_count;
+// Findings and distinct studies per intervention or condition, for sorting and counts.
+function tallies(links, studies) {
+  const count = {};
+  const entry = key => count[key] = count[key] || { findings: 0, studies: 0, seen: new Set() };
+  for (const link of links) {
+    entry(link.intervention).findings += 1;
+    entry(link.condition).findings += 1;
   }
-  const chips = (rows, table) => firstFew(
-    [...rows].sort((a, b) => (studies[b.id] || 0) - (studies[a.id] || 0) || a.name.localeCompare(b.name))
-      .map(row => el("a", { class: "chip", href: `#/${table}/${row.id}` }, row.name)),
-    12, nodes => el("div", { class: "chips" }, nodes), n => `Show all ${n}`);
-  const findings = (links, empty) => links.length
-    ? firstFew(links.map(linkCard), 10, nodes => el("ul", { class: "plain" }, nodes), n => `Show all ${n} findings`)
-    : el("p", { class: "muted" }, empty);
+  for (const study of studies) {
+    for (const f of study.findings) {
+      for (const key of [f.intervention, f.condition]) {
+        const c = entry(key);
+        if (!c.seen.has(study.id)) { c.seen.add(study.id); c.studies += 1; }
+      }
+    }
+  }
+  return count;
+}
+
+function pageHead(title, lead, crumbs = []) {
+  return el("div", { class: "page-head" },
+    crumbs.length ? el("nav", { class: "crumbs", "aria-label": "Breadcrumb" },
+      [["Home", "#/"], ...crumbs].flatMap(([text, href], i) => [i ? el("span", { "aria-hidden": "true" }, "›") : null,
+        href ? el("a", { href }, text) : el("span", {}, text)])) : null,
+    el("h1", {}, title),
+    lead && el("p", {}, lead));
+}
+
+function sectionHead(title, href, linkText, help) {
+  return el("div", { class: "section-head" },
+    el("h2", { class: "row" }, title, help),
+    href && el("a", { href }, linkText));
+}
+
+function emptyBox(text) { return el("div", { class: "empty" }, text); }
+
+async function home() {
+  const [terms, emerging, all, stats, studies] = await Promise.all([
+    api("/api/terms"), api("/api/links?emerging=true"), api("/api/links"), api("/api/stats"), api("/api/studies"),
+  ]);
+  const count = tallies(all, studies);
+  const popular = [...terms.condition].filter(c => count[c.id])
+    .sort((a, b) => count[b.id].studies - count[a.id].studies || a.name.localeCompare(b.name)).slice(0, 14);
   show(
-    el("h2", { class: "row" }, "Health problems we look at", typeLabel("condition")),
-    el("p", { class: "lead" }, "The ones studied most are first."),
-    chips(terms.condition, "condition"),
-    el("h2", { class: "row" }, "Things people take that we look at", typeLabel("intervention")),
-    chips(terms.intervention, "intervention"),
-    el("h2", { class: "row" }, "New findings", helpButton("emerging")),
+    el("section", { class: "hero" },
+      el("h1", {}, "What does the research actually say?"),
+      el("p", {}, "Scientists test whether medicines, vaccines, supplements and foods help with health problems. "
+        + "We read their studies, pull out what each one found, and show how sure we can be."),
+      el("div", { class: "actions" },
+        el("a", { class: "button primary", href: "#/conditions" }, "Browse health problems"),
+        el("a", { class: "button", href: "#/findings" }, "See all findings"))),
+    el("div", { class: "stats" },
+      [[studies.length, "studies with findings"], [stats.link, "findings"],
+       [Object.keys(count).filter(k => terms.condition.some(c => c.id === k)).length, "health problems"],
+       [terms.intervention.length, "treatments tracked"]]
+        .map(([n, text]) => el("div", { class: "stat" }, el("b", {}, n.toLocaleString()), el("span", {}, text)))),
+    sectionHead("Most-studied health problems", "#/conditions", "All health problems →"),
+    el("div", { class: "chips" }, popular.map(c => el("a", { class: "chip", href: `#/condition/${c.id}` },
+      c.name, el("small", {}, plural(count[c.id].studies, "study", "studies"))))),
+    sectionHead("Treatments we track", "#/treatments", "All treatments →"),
+    el("ul", { class: "plain grid" }, terms.intervention.map(row => entityTile(row, "intervention", count[row.id] || null))),
+    sectionHead("New findings", "#/findings", "All findings →", helpButton("emerging")),
     el("p", { class: "lead" }, "Things scientists have only recently started to find. They might change as more studies come out."),
-    emerging.length ? legend() : null,
-    findings(emerging, "No new findings yet."),
-    el("h2", {}, "All findings"),
-    el("p", { class: "lead" }, "Everything we have found so far, with the most-studied first."),
-    all.length ? legend() : null,
-    findings(all, "Nothing here yet. We haven't finished reading the studies."));
+    emerging.length ? [legend(), el("ul", { class: "plain" }, emerging.slice(0, 5).map(linkCard))]
+      : emptyBox("No new findings yet."));
+}
+
+// A card in a grid of interventions or conditions.
+function entityTile(row, table, count) {
+  return el("li", { class: "card linked" },
+    typeLabel(table, row.kind),
+    el("a", { class: "title stretch", href: `#/${table}/${row.id}` }, row.name),
+    row.description && el("p", { class: "desc" }, row.description),
+    count !== undefined && el("div", { class: "foot" }, count
+      ? `${plural(count.findings, "finding")} from ${plural(count.studies, "study", "studies")}`
+      : "No findings yet"));
+}
+
+// A filterable, sortable grid of interventions or conditions.
+async function directory(table) {
+  const [terms, all, studies] = await Promise.all([api("/api/terms"), api("/api/links"), api("/api/studies")]);
+  const count = tallies(all, studies);
+  const rows = terms[table];
+  const isCondition = table === "condition";
+  const filter = el("input", { type: "search", placeholder: isCondition ? "Filter health problems" : "Filter treatments", "aria-label": "Filter" });
+  const sort = el("select", { "aria-label": "Sort" },
+    el("option", { value: "studied" }, "Most studied first"), el("option", { value: "name" }, "A to Z"));
+  const shown = el("span", { class: "count" });
+  const grid = el("ul", { class: "plain grid" });
+  const render = () => {
+    const words = filter.value.trim().toLowerCase();
+    const picked = rows.filter(r => !words || r.name.toLowerCase().includes(words)
+        || (r.description || "").toLowerCase().includes(words))
+      .sort((a, b) => sort.value === "name" ? a.name.localeCompare(b.name)
+        : ((count[b.id] || {}).studies || 0) - ((count[a.id] || {}).studies || 0) || a.name.localeCompare(b.name));
+    grid.replaceChildren(...picked.map(r => entityTile(r, table, count[r.id] || null)));
+    shown.textContent = `${picked.length} of ${rows.length}`;
+  };
+  filter.addEventListener("input", render);
+  sort.addEventListener("change", render);
+  render();
+  show(
+    isCondition
+      ? pageHead("Health problems", "Illnesses, symptoms and other things about health that studies measure.")
+      : pageHead("Treatments", "Medicines, vaccines, supplements and foods that studies test. Researchers call these interventions."),
+    el("div", { class: "toolbar" }, filter, sort, shown),
+    grid);
+}
+
+async function findingsPage() {
+  const all = await api("/api/links");
+  const pick = el("select", { "aria-label": "What the studies found" },
+    el("option", { value: "" }, "Any result"),
+    Object.entries(ARROW).map(([value, text]) => el("option", { value }, text[0].toUpperCase() + text.slice(1))));
+  const sure = el("select", { "aria-label": "How sure" },
+    el("option", { value: "" }, "Any certainty"),
+    Object.entries(SURE).map(([value, s]) => el("option", { value }, s.text)));
+  const shown = el("span", { class: "count" });
+  const list = el("ul", { class: "plain" });
+  const render = () => {
+    const picked = all.filter(l => (!pick.value || l.direction === pick.value) && (!sure.value || l.evidence_grade === sure.value));
+    list.replaceChildren(...(picked.length ? picked.map(linkCard) : [emptyBox("No findings match.")]));
+    shown.textContent = plural(picked.length, "finding");
+  };
+  pick.addEventListener("change", render);
+  sure.addEventListener("change", render);
+  render();
+  show(
+    pageHead("Findings", "What studies found about each treatment and health problem, with the most-studied first."),
+    legend(),
+    el("div", { class: "toolbar" }, pick, sure, shown),
+    list);
+}
+
+async function studiesPage() {
+  const studies = await api("/api/studies");
+  const designs = [...new Set(studies.map(s => s.design || "unknown"))]
+    .sort((a, b) => (DESIGNS[a] || a).localeCompare(DESIGNS[b] || b));
+  const filter = el("input", { type: "search", placeholder: "Filter by title", "aria-label": "Filter by title" });
+  const kind = el("select", { "aria-label": "Kind of study" },
+    el("option", { value: "" }, "Every kind of study"), designs.map(d => el("option", { value: d }, DESIGNS[d] || d)));
+  const shown = el("span", { class: "count" });
+  const list = el("ul", { class: "plain" });
+  const render = () => {
+    const words = filter.value.trim().toLowerCase();
+    const picked = studies.filter(s => (!kind.value || (s.design || "unknown") === kind.value)
+      && (!words || s.title.toLowerCase().includes(words)));
+    list.replaceChildren(...(picked.length ? picked.map(studyRow) : [emptyBox("No studies match.")]));
+    shown.textContent = plural(picked.length, "study", "studies");
+  };
+  filter.addEventListener("input", render);
+  kind.addEventListener("change", render);
+  render();
+  show(
+    pageHead("Studies", "Every study we have read that reported a finding, newest first."),
+    el("div", { class: "toolbar" }, filter, kind, helpButton("design", "kind of study"), shown),
+    list);
+}
+
+function studyRow(study) {
+  const year = study.published_at && study.published_at.slice(0, 4);
+  return el("li", { class: "card study-row" },
+    el("div", { class: "row meta" },
+      el("span", { class: "tag" }, DESIGNS[study.design || "unknown"]),
+      study.sample_size != null && el("span", {}, plural(study.sample_size, "person", "people")),
+      [study.journal, year].filter(Boolean).map(t => el("span", {}, t)),
+      study.is_preprint && el("span", { class: "tag emerging" }, "Not checked by other scientists yet")),
+    el("div", { style: "margin-top: 6px" }, study.url
+      ? el("a", { class: "title", href: study.url, rel: "noopener", target: "_blank" }, study.title)
+      : el("span", { class: "title" }, study.title)),
+    el("div", { class: "pills" }, study.findings.map(f =>
+      el("a", { class: "pill", href: `#/claims/${f.intervention}/${f.condition}`, title: found(f) },
+        el("span", { class: `dot dir-${f.direction}`, "aria-hidden": "true" }),
+        `${f.intervention_name} → ${f.condition_name}`,
+        el("span", { class: `small dir-${f.direction}` }, `· ${found(f)}`)))));
+}
+
+function about() {
+  const grades = HELP.sure.list;
+  show(
+    pageHead("How it works", "Health Graph collects what published studies found and shows how strong that evidence is."),
+    el("div", { class: "steps" },
+      [["Collect", "We gather new studies from PubMed and ClinicalTrials.gov for each treatment we track."],
+       ["Screen", "A language model reads each summary and keeps the studies that report a result about health."],
+       ["Extract", "It pulls out each finding: what was tested, on what health problem, what happened, with a quote from the study."],
+       ["Check", "Findings whose quote isn't in the study word for word are thrown away. Every finding links back to its study."],
+       ["Weigh", "Findings are grouped per treatment and health problem, and graded by the kind of studies behind them."]]
+        .map(([title, text]) => el("div", { class: "card" }, el("div", { class: "title" }, title), el("p", {}, text)))),
+    el("h2", {}, "How sure can we be?"),
+    el("div", { class: "prose" },
+      el("p", {}, HELP.sure.body),
+      el("ul", { class: "plain" }, grades.map(([term, text]) => el("li", { class: "card" },
+        el("div", { class: "title" }, term), el("div", { class: "muted small" }, text)))),
+      el("p", { class: "muted small" }, HELP.sure.foot)),
+    el("h2", {}, "What the words on the arrow mean"),
+    el("div", { class: "prose" }, HELP.arrow.body.map(text => el("p", {}, text))),
+    el("h2", {}, "Limits"),
+    el("div", { class: "notice prose" },
+      el("p", { style: "margin-top: 0" }, el("strong", {}, "This is not medical advice. "),
+        "It shows what studies found, not what anyone should do. Always talk to a doctor before taking any medicine or supplement."),
+      el("p", { style: "margin-bottom: 0" }, "A computer reads the studies, so it can make mistakes. We test it against studies checked by hand, "
+        + "and every finding shows the study's own words so you can check it yourself.")));
 }
 
 async function search(text) {
@@ -577,25 +882,29 @@ async function search(text) {
   const section = (title, lead, rows, table) => rows.length ? [
     el("h2", { class: "row" }, title, typeLabel(table)),
     el("p", { class: "lead" }, lead),
-    el("ul", { class: "plain" }, rows.map(row => entityCard(row, table))),
+    el("ul", { class: "plain grid" }, rows.map(row => entityTile(row, table))),
   ] : [];
   const nodes = [
     ...section("Health problems", "Illnesses and other things about health that studies measure.", found.condition, "condition"),
-    ...section("Things people take", "Medicines, vaccines, supplements and foods.", found.intervention, "intervention"),
+    ...section("Treatments", "Medicines, vaccines, supplements and foods.", found.intervention, "intervention"),
   ];
-  show(...(nodes.length ? nodes
-    : [el("p", { class: "muted" }, `We didn't find anything called “${text}”. Try another word, or check the spelling.`)]));
+  show(pageHead(`Results for “${text}”`),
+    ...(nodes.length ? nodes
+      : [emptyBox(`We didn't find anything called “${text}”. Try another word, or check the spelling.`)]));
 }
 
 async function entity(table, key) {
   const record = await api(`/api/${table}/${key}`);
   const isCondition = table === "condition";
   show(
-    el("div", { style: "margin-top: 28px" }, typeLabel(table, record.kind, true)),
-    el("h2", { style: "margin-top: 6px" }, record.name),
-    el("p", { class: "sentence", style: "margin-top: 0" },
-      record.description || el("span", { class: "muted" }, "We don't have a simple explanation for this yet.")),
-    record.synonyms.length ? el("p", { class: "small muted" }, `Also called: ${record.synonyms.join(", ")}`) : null,
+    el("div", { class: "page-head" },
+      el("nav", { class: "crumbs", "aria-label": "Breadcrumb" },
+        el("a", { href: "#/" }, "Home"), el("span", { "aria-hidden": "true" }, "›"),
+        isCondition ? el("a", { href: "#/conditions" }, "Health problems") : el("a", { href: "#/treatments" }, "Treatments")),
+      el("div", { style: "margin-top: 10px" }, typeLabel(table, record.kind, true)),
+      el("h1", {}, record.name),
+      el("p", {}, record.description || "We don't have a simple explanation for this yet."),
+      record.synonyms.length ? el("p", { class: "small", style: "margin-top: 6px" }, `Also called: ${record.synonyms.join(", ")}`) : null),
     el("h3", {}, isCondition ? `What has been tested for ${inSentence(record.name)}?` : `What has ${inSentence(record.name)} been tested for?`),
     record.links.length ? legend() : null,
     linkList(record.links, "We haven't found any studies about this yet."));
@@ -683,7 +992,11 @@ async function claims(intervention, condition) {
     el("div", { class: "title", style: "margin-top: 4px" }, record.name),
     el("p", { class: "small" }, record.description || "We don't have a simple explanation for this yet."));
   show(
-    el("div", { class: "row", style: "margin-top: 28px" }, el("span", { class: "muted small" }, "How to read this"), helpButton("arrow", "the arrow")),
+    el("nav", { class: "crumbs", "aria-label": "Breadcrumb" },
+      el("a", { href: "#/" }, "Home"), el("span", { "aria-hidden": "true" }, "›"),
+      el("a", { href: "#/findings" }, "Findings"), el("span", { "aria-hidden": "true" }, "›"),
+      el("span", {}, `${i.name} and ${inSentence(c.name)}`)),
+    el("div", { class: "row", style: "margin-top: 18px" }, el("span", { class: "muted small" }, "How to read this"), helpButton("arrow", "the arrow")),
     el("div", { class: "card", style: "margin-top: 6px" }, pairLine(link, true)),
     el("p", { class: "sentence" }, sentence(link)),
     link.evidence_grade ? el("div", { class: "row" },
@@ -699,17 +1012,29 @@ async function claims(intervention, condition) {
       : el("p", { class: "muted" }, "We haven't found any studies about this pair yet."));
 }
 
+const PAGES = {
+  conditions: () => directory("condition"), treatments: () => directory("intervention"),
+  findings: findingsPage, studies: studiesPage, about,
+};
+// Which navbar link each kind of page belongs under.
+const SECTION = { condition: "conditions", intervention: "treatments", claims: "findings" };
+
 async function route() {
   for (const pop of document.querySelectorAll(".help-pop:popover-open")) pop.hidePopover();
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const section = SECTION[parts[0]] || parts[0];
+  for (const a of document.querySelectorAll("[data-nav]")) {
+    if (a.dataset.nav === section) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
   try {
     if (parts[0] === "search" && parts[1]) { input.value = parts[1]; await search(parts[1]); }
     else if ((parts[0] === "condition" || parts[0] === "intervention") && parts[1]) await entity(parts[0], parts[1]);
     else if (parts[0] === "claims" && parts[2]) await claims(parts[1], parts[2]);
+    else if (PAGES[parts[0]]) await PAGES[parts[0]]();
     else { input.value = ""; await home(); }
-    if (parts[0] !== "search") window.scrollTo(0, 0);
+    if (parts[0] !== "search") { input.value = ""; window.scrollTo(0, 0); }
   } catch (error) {
-    show(el("p", { class: "muted" }, error.message));
+    show(emptyBox(error.message));
   }
 }
 
