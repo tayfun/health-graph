@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Any
@@ -17,6 +16,7 @@ from ingest import ctgov, pubmed
 from ingest.common import client
 from ontology import seed
 from ontology.linker import Linker
+from pipelines.progress import Progress
 from scoring import grade
 
 
@@ -44,65 +44,79 @@ def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, A
 LLM_WORKERS = int(os.environ.get("HG_LLM_WORKERS", "8"))
 
 
-def _ask_all(step: str, items: list[dict[str, Any]],
-             ask: Callable[[dict[str, Any]], Any]) -> Iterator[tuple[dict[str, Any], Future]]:
-    """Run ask on each item in a thread pool and yield (item, future) as each finishes,
-    printing progress to stderr."""
+def _ask_all(items: list[dict[str, Any]], ask: Callable[[dict[str, Any]], Any],
+             ) -> Iterator[tuple[dict[str, Any], Future]]:
+    """Run ask on each item in a thread pool and yield (item, future) as each finishes."""
     pool = ThreadPoolExecutor(max_workers=LLM_WORKERS)
     try:
         futures = {pool.submit(ask, item): item for item in items}
-        for done, future in enumerate(as_completed(futures), 1):
-            print(f"{step}: {done}/{len(items)}", file=sys.stderr, flush=True)
+        for future in as_completed(futures):
             yield futures[future], future
     finally:
         # On Ctrl-C or an error, drop queued calls instead of waiting for them.
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-def triage(db: Surreal, llm, limit: int = 100) -> dict[str, int]:
+def triage(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[str, int]:
     """Decide which pending studies report an intervention-outcome finding."""
     stats = {"relevant": 0, "irrelevant": 0, "skipped": 0}
-    to_ask = []
-    for study in repo.studies_by_triage(db, "pending", limit):
-        # A registered trial with no posted results has nothing to extract yet.
-        if study["source"] == "ctgov" and not study.get("has_results") or not study.get("abstract"):
+    studies = repo.studies_by_triage(db, "pending", limit)
+    with Progress("triage", len(studies), details) as progress:
+        to_ask = []
+        for study in studies:
+            # A registered trial with no posted results has nothing to extract yet.
+            if study["source"] == "ctgov" and not study.get("has_results"):
+                reason = "Registered trial with no posted results."
+            elif not study.get("abstract"):
+                reason = "No abstract."
+            else:
+                to_ask.append(study)
+                continue
             repo.set_triage(db, study["id"], "irrelevant")
             stats["irrelevant"] += 1
-        else:
-            to_ask.append(study)
-    for study, answer in _ask_all("triage", to_ask,
-                                  lambda s: llm.triage(s["title"], s["abstract"])):
-        try:
-            verdict = "relevant" if answer.result().relevant else "irrelevant"
-        except Declined:
-            stats["skipped"] += 1
-            continue
-        repo.set_triage(db, study["id"], verdict)
-        stats[verdict] += 1
+            progress.report("irrelevant", study["title"], study.get("abstract"), reason)
+        for study, answer in _ask_all(to_ask, lambda s: llm.triage(s["title"], s["abstract"])):
+            try:
+                result = answer.result()
+            except Declined as declined:
+                stats["skipped"] += 1
+                progress.report("skipped", study["title"], study["abstract"],
+                                f"Model stopped without an answer ({declined}).")
+                continue
+            verdict = "relevant" if result.relevant else "irrelevant"
+            repo.set_triage(db, study["id"], verdict)
+            stats[verdict] += 1
+            progress.report(verdict, study["title"], study["abstract"], result.reason)
     return stats
 
 
-def extract(db: Surreal, llm, limit: int = 100) -> dict[str, int]:
+def extract(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[str, int]:
     """Extract claims from relevant studies that have not been processed yet."""
     interventions = Linker(db, "intervention")
     conditions = Linker(db, "condition")
     names = [row["name"] for row in repo.list_terms(db, "intervention")]
     stats = {"studies": 0, "claims": 0, "dropped": 0, "skipped": 0}
     studies = repo.studies_to_extract(db, limit)
-    for study, answer in _ask_all("extract", studies,
-                                  lambda s: llm.extract(s["title"], s.get("abstract"), names)):
-        try:
-            result = answer.result()
-        except Declined:
-            stats["skipped"] += 1
-            continue
-        text = prompts.study_text(study["title"], study.get("abstract"))
-        claims, dropped = validate.accept(result, text, interventions, conditions, llm.extractor)
-        repo.replace_claims(db, study["id"], claims)
-        repo.mark_extracted(db, study["id"], result.design, result.sample_size)
-        stats["studies"] += 1
-        stats["claims"] += len(claims)
-        stats["dropped"] += len(dropped)
+    with Progress("extract", len(studies), details) as progress:
+        for study, answer in _ask_all(
+                studies, lambda s: llm.extract(s["title"], s.get("abstract"), names)):
+            try:
+                result = answer.result()
+            except Declined as declined:
+                stats["skipped"] += 1
+                progress.report("skipped", study["title"], study.get("abstract"),
+                                f"Model stopped without an answer ({declined}).")
+                continue
+            text = prompts.study_text(study["title"], study.get("abstract"))
+            claims, dropped = validate.accept(
+                result, text, interventions, conditions, llm.extractor)
+            repo.replace_claims(db, study["id"], claims)
+            repo.mark_extracted(db, study["id"], result.design, result.sample_size)
+            stats["studies"] += 1
+            stats["claims"] += len(claims)
+            stats["dropped"] += len(dropped)
+            progress.report(f"{len(claims)} claims", study["title"], study.get("abstract"),
+                            f"{len(dropped)} dropped in validation." if dropped else None)
     return stats
 
 

@@ -20,6 +20,8 @@ def main() -> None:
                         help="studies per source and intervention (ingest), "
                              "or studies per run (triage, extract)")
     parser.add_argument("--only", help="ingest only interventions whose name contains this")
+    parser.add_argument("--details", action="store_true",
+                        help="triage, extract: start with abstracts shown (press d to toggle)")
     args = parser.parse_args()
 
     with connect() as db:
@@ -41,8 +43,8 @@ def _run(db, step: str, args) -> object:
     from extract.llm import Claude  # needs API credentials, so import only when used
 
     llm = Claude()
-    return steps.triage(db, llm, args.limit) if step == "triage" else steps.extract(
-        db, llm, args.limit)
+    run = steps.triage if step == "triage" else steps.extract
+    return run(db, llm, args.limit, args.details)
 
 
 if __name__ == "__main__":

@@ -68,6 +68,8 @@ uv run python -m pipelines.run triage --limit 100
 uv run python -m pipelines.run extract --limit 100
 ```
 
+Both print a line per study with its title and outcome. Press `d` while they run to show or hide each study's abstract and the model's reason, or pass `--details` to start with them shown.
+
 ```bash
 uv run python -m pipelines.run aggregate
 ```
