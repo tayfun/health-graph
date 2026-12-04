@@ -56,6 +56,7 @@ We use SurrealDB 4 (4.0.2 was the latest release when this was written).
 - **Thin data-access layer**: all queries live in `db/`. Nothing else in the codebase writes SurrealQL. Because raw source data is stored unchanged, the database can be rebuilt from scratch, or in another engine, if needed.
 - **Local development and tests**: use the embedded in-memory or file-backed mode from the Python SDK, so no database server is needed.
 - **Aggregation**: Link records are recomputed from claims by a pipeline step and stored, not calculated at query time.
+- **Hosted instance**: a free SurrealDB Cloud instance named `health-graph` runs version 4.0.2 in AWS Ireland (`aws-euw1`), with 0.25 CPU, 512 MB memory and 1 GB storage. It is enough for the first milestone and will need a paid tier as the corpus grows.
 - **To verify when we start building**: that the Python SDK (`surrealdb` 3.0.0 on PyPI when this was written) supports a SurrealDB 4 server and embedded mode.
 
 Why not Postgres with pgvector: it is the more mature option and stronger at aggregation, but SurrealDB fits the graph model more directly and needs no extensions. The data-access layer keeps the choice reversible.
