@@ -221,7 +221,7 @@ def claims_with_studies(db: Surreal) -> list[dict[str, Any]]:
     """Every claim joined to the study fields that scoring needs."""
     return _one(
         db,
-        """SELECT in AS intervention, out AS condition, direction, relation,
+        """SELECT in AS intervention, out AS condition, direction, relation, confidence,
                   study AS study_id, study.design AS design,
                   study.sample_size AS sample_size,
                   study.published_at AS published_at,

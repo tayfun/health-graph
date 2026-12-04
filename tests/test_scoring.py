@@ -78,3 +78,14 @@ def test_emerging():
 def test_pairs_are_separate():
     rows = [claim("a", "rct"), {**claim("a", "rct"), "condition": "other"}]
     assert len(compute_links(rows, NOW)) == 2
+
+
+def test_weak_hints_do_not_raise_the_grade():
+    # A randomised trial whose only finding is a weak hint is just a hint.
+    link = one([claim("a", "rct", confidence=0.4)])
+    assert (link["evidence_grade"], link["direction"]) == ("very_low", "beneficial")
+    # A firm finding from the same study decides its direction.
+    link = one([claim("a", "rct", confidence=0.4), claim("a", "rct", "no_effect", confidence=0.6)])
+    assert (link["evidence_grade"], link["direction"]) == ("moderate", "no_effect")
+    # Weak hints from animal studies stay preclinical.
+    assert one([claim("a", "animal", confidence=0.3)])["evidence_grade"] == "preclinical"

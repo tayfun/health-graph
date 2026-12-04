@@ -18,6 +18,9 @@ RECENT = timedelta(days=365)
 NEW_LINK = timedelta(days=3 * 365)
 # Share of studies that must agree for a link to have a single direction.
 AGREEMENT = 0.7
+# Claims at or below this extraction confidence are weak hints, such as a change in
+# one group that the study never compared with the other group.
+WEAK = 0.5
 
 
 def compute_links(claims: list[dict[str, Any]], now: datetime | None = None) -> list[dict]:
@@ -33,16 +36,23 @@ def compute_links(claims: list[dict[str, Any]], now: datetime | None = None) -> 
 
 def _link(intervention, condition, rows: list[dict], now: datetime) -> dict[str, Any]:
     studies: dict[Any, dict] = {}
-    directions: dict[Any, list[str]] = defaultdict(list)
+    firm: dict[Any, list[str]] = defaultdict(list)
+    weak: dict[Any, list[str]] = defaultdict(list)
     for row in rows:
         studies[row["study_id"]] = row
-        directions[row["study_id"]].append(row["direction"])
+        is_weak = row.get("confidence", 1.0) <= WEAK
+        (weak if is_weak else firm)[row["study_id"]].append(row["direction"])
 
     design_counts = Counter(s.get("design") or "unknown" for s in studies.values())
-    direction = _direction([_study_direction(d) for d in directions.values()])
+    # A study's firm findings decide its direction; its weak hints only when it has
+    # nothing firmer to say about this pair.
+    direction = _direction([_study_direction(firm.get(s) or weak[s]) for s in studies])
     dates = [s["published_at"] for s in studies.values() if s.get("published_at")]
     recent = sum(1 for d in dates if now - d <= RECENT)
-    grade = _grade(list(studies.values()), direction)
+    # Weak hints cannot raise the grade, whatever the design of the study.
+    grade = _grade([studies[s] for s in firm], direction) if firm else (
+        "preclinical" if all(s.get("design") in PRECLINICAL for s in studies.values())
+        else "very_low")
     first_seen = min(dates) if dates else None
     is_new = first_seen is not None and now - first_seen <= NEW_LINK
     return {
