@@ -76,6 +76,7 @@ def _record(item: ExtractedClaim, intervention, conditions: Linker, extractor: s
         "relation": item.relation,
         "direction": item.direction,
         "quote": " ".join(item.quote.split()),
+        "explanation": " ".join(item.explanation.split()) or None,
         "outcome": item.outcome,
         "population": item.population,
         "dose": item.dose,

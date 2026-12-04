@@ -156,6 +156,8 @@
   .measured { padding: 6px 0; border-top: 1px solid var(--line); }
   .measured:first-child { border-top: 0; padding-top: 2px; }
   .measured .what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .measured .outcome { font-weight: 600; }
+  .measured .explanation { margin: 4px 0 2px; font-size: 1.02rem; }
   .result {
     font-size: 0.8rem; font-weight: 650; padding: 1px 9px; border-radius: 999px;
     border: 1.5px solid currentColor; white-space: nowrap;
@@ -589,6 +591,13 @@ function numbers(claim) {
 // One card per study. A study can report several findings for the same pair, such as
 // upper-body and lower-body strength, often in the same sentence: list each thing it
 // measured with its own result, and show each quote once.
+// A finding the extractor was unsure of (confidence 0.5 or lower), such as a change
+// in one group that the study never compared with the other group, reads as a hint.
+const HINT = { beneficial: "Weak hint it helped", harmful: "Weak hint it harmed" };
+function found(f) {
+  return f.confidence != null && f.confidence <= 0.5 && HINT[f.direction] || FOUND[f.direction];
+}
+
 function studyCard(findings) {
   const first = findings[0];
   const distinct = values => [...new Set(values.filter(Boolean))];
@@ -598,13 +607,14 @@ function studyCard(findings) {
   // card's headline already says it, so the badge is left out.
   const measured = findings.map(f => el("li", { class: "measured" },
     el("div", { class: "what" },
-      el("span", {}, f.outcome || el("span", { class: "muted" }, "Not stated")),
-      findings.length > 1 && el("span", { class: `result dir-${f.direction}` }, FOUND[f.direction])),
+      el("span", { class: "outcome" }, f.outcome || el("span", { class: "muted" }, "Not stated")),
+      findings.length > 1 && el("span", { class: `result dir-${f.direction}` }, found(f))),
+    f.explanation && el("p", { class: "explanation" }, f.explanation),
     numbers(f)));
   return el("li", { class: "card" },
     el("div", { class: "row" },
       el("span", { class: `title dir-${directions.length === 1 ? directions[0] : "mixed"}` },
-        directions.length === 1 ? FOUND[directions[0]] : FOUND.mixed),
+        findings.length === 1 ? found(first) : directions.length === 1 ? FOUND[directions[0]] : FOUND.mixed),
       findings.length > 1 && el("span", { class: "muted small" }, `${findings.length} things measured`)),
     el("div", { class: "row", style: "margin-top: 6px" },
       relations.map(r => el("span", { class: "tag" }, RELATIONS[r] || r)), helpButton("relation", "what the study was checking"),

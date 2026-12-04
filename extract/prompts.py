@@ -1,6 +1,6 @@
 """Prompts. Bump VERSION whenever one changes: it is stored on every claim."""
 
-VERSION = "v5"
+VERSION = "v6"
 
 TRIAGE_SYSTEM = """\
 You screen biomedical abstracts and trial registrations for an evidence database \
@@ -37,10 +37,22 @@ allowed instead.
 to reduce the chance of developing it), risk (the intervention raises the chance \
 of the condition), or association (observational link with no clear role).
 - direction: from the patient's point of view. A lower risk of disease is \
-beneficial. A finding of no significant difference is no_effect.
+beneficial. A finding of no significant difference is no_effect. When there is a \
+comparison group (placebo, no treatment or usual care), judge direction by how \
+the intervention group did compared with it, not by change over time: if both \
+groups improved about equally, the finding is no_effect. If the text says only \
+that one group's change was significant and the other's was not, without \
+comparing the groups directly, that is a weak hint: use its direction, set \
+confidence to 0.5 or lower, and say so in the explanation.
 - quote: copy one or two sentences from the text exactly, character for character, \
-that state the finding. Do not paraphrase, join distant sentences or add ellipses. \
-Claims whose quote is not found verbatim in the text are discarded.
+that state the finding. Prefer the sentence that compares the groups. Do not \
+paraphrase, join distant sentences or add ellipses. Claims whose quote is not \
+found verbatim in the text are discarded.
+- explanation: one or two short sentences a 10-year-old can follow, saying what \
+the study compared, what happened and how that leads to the direction you gave. \
+For example: "Both groups got stronger during rehab, with or without creatine, \
+so the exercises helped, not the creatine." Describe only this study, use \
+everyday words, leave out statistics unless they help, and give no advice.
 - effect size fields: fill them only with numbers that appear in the text for this \
 finding.
 - confidence: how clearly the text supports the claim as you have written it.

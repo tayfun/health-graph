@@ -21,6 +21,7 @@ def make_claim(**changes):
         "direction": "beneficial",
         "quote": "Receiving the zoster vaccine reduced the probability of a new dementia\n"
               "diagnosis over a follow-up period of seven years by 3.5 percentage points.",
+        "explanation": "People just old enough to get the vaccine got dementia less often.",
         "outcome": "new dementia diagnosis", "population": None, "dose": None, "effect_measure": "RD",
         "effect_value": -3.5, "ci_low": None, "ci_high": None, "p_value": 7.0, "confidence": 1.4,
     }
@@ -91,6 +92,7 @@ def test_pipeline(db):
     (stored,) = repo.claims_for_pair(db, zoster, dementia)
     assert stored["confidence"] == 1.0 and "p_value" not in stored  # clamped, out of range dropped
     assert "\n" not in stored["quote"] and stored["extractor"] == "fake/v0"
+    assert stored["explanation"].startswith("People just old enough")
     assert stored["study_title"] == "A natural experiment"
 
     assert steps.aggregate(db) == {"links": 2, "conditions_removed": 0}

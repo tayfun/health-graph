@@ -37,6 +37,10 @@ class ExtractedClaim(BaseModel):
         description="One or two sentences copied character for character from the "
         "text that state this finding."
     )
+    explanation: str = Field(
+        description="One or two short sentences a 10-year-old can follow: what the "
+        "study compared, what happened, and how that leads to the direction."
+    )
     outcome: str | None = Field(description="The measured outcome, if stated.")
     population: str | None = Field(description="Who was studied, if stated.")
     dose: str | None = Field(description="Dose and duration, if stated.")

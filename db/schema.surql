@@ -157,6 +157,8 @@ DEFINE FIELD OVERWRITE quote ON TABLE claim TYPE string
 
 DEFINE FIELD OVERWRITE outcome ON TABLE claim TYPE option<string>;
 DEFINE FIELD OVERWRITE population ON TABLE claim TYPE option<string>;
+-- Plain-language account of what the study compared and how it reached the direction.
+DEFINE FIELD OVERWRITE explanation ON TABLE claim TYPE option<string>;
 DEFINE FIELD OVERWRITE dose ON TABLE claim TYPE option<string>;
 
 -- Effect size, e.g. measure 'HR', value 0.80, CI 0.71 to 0.90.
