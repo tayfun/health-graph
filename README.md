@@ -24,7 +24,7 @@ Health Graph shows what the evidence says and how strong it is. It does not make
 
 ## Status
 
-The first milestone is built end to end for three seed interventions: the shingles vaccine, magnesium and creatine.
+The first milestone is built end to end. It started with three seed interventions, the shingles vaccine, magnesium and creatine, and now also covers vitamin D, omega-3 fatty acids, melatonin, metformin, semaglutide, the peptide BPC-157 and coffee. Seeds live in `ontology/seeds.json`; to add an intervention, add it there with its search terms, then run `seed` and `ingest --only "<name>"`.
 
 - Ingestion from PubMed and ClinicalTrials.gov works and has loaded studies into the hosted database.
 - Triage, claim extraction, evidence scoring, the API and the search page are built and tested with a stand-in for the language model.

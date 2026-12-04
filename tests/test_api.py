@@ -29,9 +29,11 @@ def test_api(db):
         assert found["condition"][0]["name"] == "Dementia" and len(found["condition"]) == 3
 
         terms = client.get("/api/terms").json()
-        assert [row["name"] for row in terms["intervention"]] == [
-            "Creatine", "Herpes zoster vaccine", "Magnesium"]
-        assert terms["intervention"][0]["kind"] == "supplement"
+        names = [row["name"] for row in terms["intervention"]]
+        assert names == sorted(names, key=str.lower) or names == sorted(names)
+        assert {"Creatine", "Herpes zoster vaccine", "Magnesium"} <= set(names)
+        kinds = {row["name"]: row["kind"] for row in terms["intervention"]}
+        assert kinds["Creatine"] == "supplement" and kinds["BPC-157"] == "peptide"
         assert all(row["description"] for row in terms["condition"])
 
         all_links = client.get("/api/links").json()

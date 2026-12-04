@@ -23,6 +23,62 @@
       "synonyms": ["creatine monohydrate", "creatine supplementation", "creatine supplement"],
       "xrefs": [{"system": "mesh", "code": "D003401"}],
       "search_terms": ["creatine supplementation", "creatine monohydrate", "creatine supplement"]
+    },
+    {
+      "name": "Vitamin D",
+      "description": "A vitamin your skin makes in sunlight, which helps your body take in calcium for strong bones. People also get it from some foods and from pills.",
+      "kind": "supplement",
+      "synonyms": ["vitamin D3", "cholecalciferol", "vitamin D supplementation", "vitamin D supplement", "ergocalciferol", "vitamin D2"],
+      "xrefs": [{"system": "mesh", "code": "D014807"}],
+      "search_terms": ["vitamin D supplementation", "vitamin D3 supplementation", "cholecalciferol supplementation"]
+    },
+    {
+      "name": "Omega-3 fatty acids",
+      "description": "Healthy fats found in oily fish like salmon, and in fish oil pills. The body needs them for the heart, brain and eyes.",
+      "kind": "supplement",
+      "synonyms": ["omega-3", "fish oil", "omega-3 supplementation", "n-3 fatty acids", "n-3 PUFA", "EPA", "DHA", "icosapent ethyl"],
+      "xrefs": [{"system": "mesh", "code": "D015525"}],
+      "search_terms": ["omega-3 supplementation", "fish oil supplementation", "omega-3 fatty acid supplementation", "icosapent ethyl"]
+    },
+    {
+      "name": "Melatonin",
+      "description": "A natural chemical your brain makes when it gets dark, which tells your body it is time to sleep. It is also sold as a pill.",
+      "kind": "supplement",
+      "synonyms": ["melatonin supplementation", "exogenous melatonin", "melatonin supplement"],
+      "xrefs": [{"system": "mesh", "code": "D008550"}],
+      "search_terms": ["melatonin supplementation", "exogenous melatonin", "melatonin treatment"]
+    },
+    {
+      "name": "Metformin",
+      "description": "A common medicine for type 2 diabetes. It lowers the amount of sugar in the blood, mainly by making the liver release less sugar.",
+      "kind": "drug",
+      "synonyms": ["metformin hydrochloride", "Glucophage"],
+      "xrefs": [{"system": "mesh", "code": "D008687"}],
+      "search_terms": ["metformin"]
+    },
+    {
+      "name": "Semaglutide",
+      "description": "A medicine, usually a weekly shot, that copies a natural gut hormone. It lowers blood sugar and makes people feel full, so it is used for type 2 diabetes and weight loss.",
+      "kind": "drug",
+      "synonyms": ["Ozempic", "Wegovy", "Rybelsus", "oral semaglutide"],
+      "xrefs": [],
+      "search_terms": ["semaglutide", "Ozempic", "Wegovy"]
+    },
+    {
+      "name": "BPC-157",
+      "description": "A short man-made peptide, a tiny piece of protein, based on one found in stomach juice. Some people use it hoping to heal injuries, but it has mostly been tested in animals.",
+      "kind": "peptide",
+      "synonyms": ["BPC 157", "body protection compound-157", "body protection compound 157", "pentadecapeptide BPC 157", "stable gastric pentadecapeptide BPC 157"],
+      "xrefs": [],
+      "search_terms": ["BPC-157", "BPC 157", "body protection compound-157", "pentadecapeptide BPC"]
+    },
+    {
+      "name": "Coffee",
+      "description": "A drink made from roasted coffee beans. It contains caffeine, which makes people feel more awake, and many other natural chemicals.",
+      "kind": "food",
+      "synonyms": ["coffee consumption", "coffee intake", "coffee drinking", "caffeinated coffee", "decaffeinated coffee"],
+      "xrefs": [{"system": "mesh", "code": "D003069"}],
+      "search_terms": ["coffee consumption", "coffee intake", "coffee drinking"]
     }
   ],
   "conditions": [
@@ -45,6 +101,12 @@
     {"name": "Stroke", "synonyms": ["cerebrovascular accident", "ischemic stroke"], "xrefs": [{"system": "mesh", "code": "D020521"}], "broader": ["Cardiovascular disease"], "description": "When blood stops reaching part of the brain because a blood vessel is blocked or bursts. The brain cells there get hurt, which can affect moving, talking or thinking."},
     {"name": "Osteoporosis", "synonyms": ["low bone mineral density", "bone mineral density"], "xrefs": [{"system": "mesh", "code": "D010024"}], "description": "When bones become thin and weak, so they break more easily. It is most common in older people."},
     {"name": "Chronic kidney disease", "synonyms": ["CKD", "chronic renal insufficiency"], "xrefs": [{"system": "mesh", "code": "D051436"}], "description": "When the kidneys, which clean waste out of the blood, slowly stop working as well as they should over months or years."},
+    {"name": "Obesity", "synonyms": ["overweight", "excess body weight", "weight loss", "weight gain"], "xrefs": [{"system": "mesh", "code": "D009765"}], "description": "When a person carries so much extra body fat that it can harm their health. Doctors often check it with the body mass index (BMI), which compares weight with height."},
+    {"name": "Heart attack", "synonyms": ["myocardial infarction", "MI", "acute myocardial infarction"], "xrefs": [{"system": "mesh", "code": "D009203"}], "broader": ["Cardiovascular disease"], "description": "When blood stops flowing to part of the heart, usually because a blood vessel gets blocked, and that part of the heart is damaged."},
+    {"name": "Heart failure", "synonyms": ["congestive heart failure", "cardiac failure"], "xrefs": [{"system": "mesh", "code": "D006333"}], "broader": ["Cardiovascular disease"], "description": "When the heart can't pump blood around the body as well as it should, which can make people tired and out of breath."},
+    {"name": "Bone fracture", "synonyms": ["fracture", "fractures", "broken bone", "hip fracture", "fragility fracture"], "xrefs": [{"system": "mesh", "code": "D050723"}], "description": "A broken or cracked bone. Weak bones break more easily, for example after a fall."},
+    {"name": "Respiratory infection", "synonyms": ["respiratory tract infection", "acute respiratory infection", "upper respiratory tract infection", "chest infection"], "xrefs": [{"system": "mesh", "code": "D012141"}], "description": "An illness caused by germs in the nose, throat or lungs, such as a cold, the flu or pneumonia."},
+    {"name": "Fatty liver disease", "synonyms": ["non-alcoholic fatty liver disease", "NAFLD", "MASLD", "metabolic dysfunction-associated steatotic liver disease", "NASH", "MASH"], "xrefs": [{"system": "mesh", "code": "D065626"}], "description": "When too much fat builds up in the liver. Over time it can cause swelling and damage to the liver."},
     {"name": "Epilepsy", "synonyms": ["seizures", "epileptic seizures", "seizure disorder"], "xrefs": [{"system": "mesh", "code": "D004827"}], "description": "A brain condition where sudden bursts of electrical signals in the brain cause seizures, which can make the body shake, stiffen or stop responding for a short time."},
     {"name": "Menopausal symptoms", "synonyms": ["menopause symptoms", "hot flashes", "hot flushes", "vasomotor symptoms"], "description": "Changes many women feel around the time their periods stop, such as hot flashes, night sweats, poor sleep and mood changes. They happen because the body makes less of the hormone estrogen."}
   ]
