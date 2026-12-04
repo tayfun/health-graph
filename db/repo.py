@@ -80,6 +80,29 @@ def list_terms(db: Surreal, table: str) -> list[dict[str, Any]]:
     return _one(db, f"SELECT id, name, synonyms FROM {table}")
 
 
+def known_conditions(db: Surreal, seeded: list[str], extractor: str) -> list[str]:
+    """Condition names to offer the extractor: the seeded ones, plus those used by
+    claims from the current extractor. Names from older prompts are left out so
+    their mistakes are not copied."""
+    return _one(
+        db,
+        """SELECT VALUE name FROM condition
+           WHERE name INSIDE $seeded OR count(<-claim[WHERE extractor = $x]) > 0
+           ORDER BY name""",
+        {"seeded": seeded, "x": extractor},
+    )
+
+
+def prune_conditions(db: Surreal, keep: list[str]) -> int:
+    """Delete conditions that no claim uses, except those named in keep (the seeds).
+    Returns how many were deleted."""
+    return len(_one(
+        db,
+        "DELETE condition WHERE count(<-claim) = 0 AND name NOTINSIDE $keep RETURN BEFORE",
+        {"keep": keep},
+    ))
+
+
 def list_entities(db: Surreal, table: str) -> list[dict[str, Any]]:
     """Every intervention or condition with what a reader needs to browse them."""
     if table not in ("intervention", "condition"):
@@ -146,12 +169,16 @@ def studies_by_triage(db: Surreal, triage: str, limit: int = 100) -> list[dict[s
     )
 
 
-def studies_to_extract(db: Surreal, limit: int = 100) -> list[dict[str, Any]]:
+def studies_to_extract(db: Surreal, limit: int = 100,
+                       redo_before: str | None = None) -> list[dict[str, Any]]:
+    """Relevant studies not extracted yet. With redo_before set to the current
+    extractor, also those extracted by any other model or prompt version."""
     return _one(
         db,
-        """SELECT * FROM study WHERE triage = 'relevant' AND extracted_at = NONE
+        """SELECT * FROM study WHERE triage = 'relevant'
+               AND (extracted_at = NONE OR ($redo != NONE AND extractor != $redo))
            ORDER BY created_at LIMIT $n""",
-        {"n": limit},
+        {"n": limit, "redo": redo_before},
     )
 
 
@@ -160,14 +187,16 @@ def set_triage(db: Surreal, study_id: RecordID, triage: str) -> None:
 
 
 def mark_extracted(db: Surreal, study_id: RecordID, design: str | None = None,
-                   sample_size: int | None = None) -> None:
-    """Record that extraction ran. Design and sample size only fill gaps."""
+                   sample_size: int | None = None, extractor: str | None = None) -> None:
+    """Record that extraction ran, and by which extractor. Design and sample size
+    only fill gaps."""
     _one(
         db,
         """UPDATE $id SET extracted_at = time::now(),
+               extractor = $extractor ?? extractor ?? NONE,
                design = design ?? $design ?? NONE,
                sample_size = sample_size ?? $n ?? NONE""",
-        {"id": study_id, "design": design, "n": sample_size},
+        {"id": study_id, "design": design, "n": sample_size, "extractor": extractor},
     )
 
 

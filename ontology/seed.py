@@ -17,6 +17,14 @@ def load() -> dict[str, list[dict[str, Any]]]:
     return json.loads(SEEDS_PATH.read_text())
 
 
+def condition_names() -> list[str]:
+    """Every seeded condition, including broader ones named only as parents."""
+    names = []
+    for item in load()["conditions"]:
+        names += [item["name"], *item.get("broader", [])]
+    return sorted(set(names))
+
+
 def apply(db: Surreal) -> dict[str, int]:
     seeds = load()
     for item in seeds["interventions"]:

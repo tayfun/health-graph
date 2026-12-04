@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from extract.schema import ExtractedClaim, Extraction
-from ontology.linker import Linker
+from ontology.linker import Linker, normalise
 
 _QUOTES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", " ": " "})
 
@@ -21,6 +21,17 @@ def quote_in_text(quote: str, text: str) -> bool:
     return len(quote) >= 20 and quote in _flat(text)
 
 
+# Outcomes that are not health conditions, whatever the model returns. Compared after
+# linker normalisation, so case and plurals do not matter.
+NOT_CONDITIONS = {
+    normalise(name) for name in (
+        "adverse event", "adverse events", "vaccine adverse event", "side effect",
+        "safety", "tolerability", "adverse reaction", "hospitalization",
+        "hospitalisation", "hospital admission", "health care use", "cost",
+    )
+}
+
+
 def accept(
     extraction: Extraction,
     text: str,
@@ -30,8 +41,9 @@ def accept(
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Turn an extraction into claim records, and list why any claim was dropped.
 
-    A claim is kept only if its quote appears verbatim in the study text and its
-    intervention is one we track. Conditions are created on demand.
+    A claim is kept only if its quote appears verbatim in the study text, its
+    intervention is one we track and its condition is a health condition. Conditions
+    are created on demand.
     """
     claims, dropped = [], []
     for item in extraction.claims:
@@ -44,6 +56,9 @@ def accept(
             continue
         if not item.condition.strip():
             dropped.append("empty condition")
+            continue
+        if normalise(item.condition) in NOT_CONDITIONS:
+            dropped.append(f"not a health condition: {item.condition}")
             continue
         claims.append(_record(item, intervention, conditions, extractor))
     return claims, dropped

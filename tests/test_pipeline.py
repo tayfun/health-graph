@@ -40,12 +40,14 @@ class FakeLLM:
             raise Declined("refusal")
         return f"About {name}."
 
-    def extract(self, title, abstract, interventions):
+    def extract(self, title, abstract, interventions, conditions):
         assert "Creatine" in interventions
+        assert "Dementia" in conditions and "Vascular dementia" in conditions
         return Extraction(design="natural_experiment", sample_size=280000, claims=[
             make_claim(),
             make_claim(intervention="Aspirin"),                       # not tracked
             make_claim(quote="The vaccine prevents dementia in everyone."),  # invented
+            make_claim(condition="Adverse Events"),                      # not a condition
             make_claim(intervention="creatine supplementation", condition="High blood pressure",
                        direction="no_effect", relation="treatment",
                        quote="Creatine had no effect on blood pressure.", p_value=0.4),
@@ -76,11 +78,12 @@ def test_pipeline(db):
     assert steps.triage(db, llm) == {"relevant": 1, "irrelevant": 3, "skipped": 1}
     assert steps.triage(db, llm) == {"relevant": 0, "irrelevant": 0, "skipped": 1}
 
-    assert steps.extract(db, llm) == {"studies": 1, "claims": 2, "dropped": 2, "skipped": 0}
+    assert steps.extract(db, llm) == {"studies": 1, "claims": 2, "dropped": 3, "skipped": 0}
     assert steps.extract(db, llm) == {"studies": 0, "claims": 0, "dropped": 0, "skipped": 0}
 
     row = repo.get_record(db, main)
     assert row["design"] == "natural_experiment" and row["sample_size"] == 280000
+    assert row["extractor"] == "fake/v0"
 
     zoster = repo.search(db, "shingles")["intervention"][0]["id"]
     dementia = repo.search(db, "dementia")["condition"][0]["id"]
@@ -89,8 +92,8 @@ def test_pipeline(db):
     assert "\n" not in stored["quote"] and stored["extractor"] == "fake/v0"
     assert stored["study_title"] == "A natural experiment"
 
-    assert steps.aggregate(db) == {"links": 2}
-    assert steps.aggregate(db) == {"links": 2}
+    assert steps.aggregate(db) == {"links": 2, "conditions_removed": 0}
+    assert steps.aggregate(db) == {"links": 2, "conditions_removed": 0}
     (link,) = repo.links_for(db, dementia)
     assert link["evidence_grade"] == "low" and link["direction"] == "beneficial"
     assert link["design_counts"] == {"natural_experiment": 1}
@@ -124,3 +127,31 @@ def test_describe(db):
     assert steps.describe(db, FakeLLM()) == {"described": 1, "skipped": 1}
     assert repo.get_record(db, new)["description"] == "About Muscle strength."
     assert steps.describe(db, FakeLLM()) == {"described": 0, "skipped": 1}
+
+
+class NewerFakeLLM(FakeLLM):
+    extractor = "fake/v1"
+
+
+def test_redo_and_prune(db):
+    seed.apply(db)
+    sid, _ = repo.upsert_study(db, study("A natural experiment", pmid="1"))
+    steps.triage(db, FakeLLM())
+    steps.extract(db, FakeLLM())
+
+    # Only claims from the current extractor feed the known conditions.
+    assert "Dementia" in repo.known_conditions(db, seed.condition_names(), "fake/v1")
+    unused = repo.upsert_condition(db, "Muscular Strength")
+    assert "Muscular Strength" not in repo.known_conditions(db, ["Dementia"], "fake/v0")
+
+    # A newer prompt re-extracts only when asked.
+    assert steps.extract(db, NewerFakeLLM())["studies"] == 0
+    assert steps.extract(db, NewerFakeLLM(), redo=True)["studies"] == 1
+    assert repo.get_record(db, sid)["extractor"] == "fake/v1"
+    assert steps.extract(db, NewerFakeLLM(), redo=True)["studies"] == 0
+
+    # Aggregation removes conditions no claim uses, but keeps the seeded ones.
+    assert steps.aggregate(db)["conditions_removed"] == 1
+    assert repo.get_record(db, unused) is None
+    assert repo.get_record(db, repo.upsert_condition(db, "Migraine")) is not None
+    assert len(repo.list_terms(db, "condition")) == len(seed.condition_names())

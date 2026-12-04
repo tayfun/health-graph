@@ -25,8 +25,9 @@ class Triage(BaseModel):
 class ExtractedClaim(BaseModel):
     intervention: str = Field(description="Exactly one of the listed intervention names.")
     condition: str = Field(
-        description="The disease, symptom or health outcome, as a short canonical "
-        "noun phrase, e.g. 'Dementia' or 'Hypertension'."
+        description="The disease, symptom or measure of health, in sentence case: a "
+        "known condition's exact name if one fits, otherwise the broadest accurate "
+        "common name, e.g. 'Dementia' or 'Muscle strength'."
     )
     relation: Relation
     direction: Direction = Field(

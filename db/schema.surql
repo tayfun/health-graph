@@ -118,6 +118,8 @@ DEFINE FIELD OVERWRITE has_results ON TABLE study TYPE option<bool>;
 DEFINE FIELD OVERWRITE triage ON TABLE study
     TYPE 'pending' | 'relevant' | 'irrelevant' DEFAULT 'pending';
 DEFINE FIELD OVERWRITE extracted_at ON TABLE study TYPE option<datetime>;
+-- Model and prompt version of the last extraction, e.g. 'claude-opus-5-5/v3'.
+DEFINE FIELD OVERWRITE extractor ON TABLE study TYPE option<string>;
 -- Where the unchanged source response is stored (path or object key).
 DEFINE FIELD OVERWRITE raw_ref ON TABLE study TYPE option<string>;
 

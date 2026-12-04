@@ -90,16 +90,20 @@ def triage(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[st
     return stats
 
 
-def extract(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[str, int]:
-    """Extract claims from relevant studies that have not been processed yet."""
+def extract(db: Surreal, llm, limit: int = 100, details: bool = False,
+            redo: bool = False) -> dict[str, int]:
+    """Extract claims from relevant studies that have not been processed yet.
+
+    With redo, also re-extract studies done by an older model or prompt version."""
     interventions = Linker(db, "intervention")
     conditions = Linker(db, "condition")
     names = [row["name"] for row in repo.list_terms(db, "intervention")]
+    known = repo.known_conditions(db, seed.condition_names(), llm.extractor)
     stats = {"studies": 0, "claims": 0, "dropped": 0, "skipped": 0}
-    studies = repo.studies_to_extract(db, limit)
+    studies = repo.studies_to_extract(db, limit, llm.extractor if redo else None)
     with Progress("extract", len(studies), details) as progress:
         for study, answer in _ask_all(
-                studies, lambda s: llm.extract(s["title"], s.get("abstract"), names)):
+                studies, lambda s: llm.extract(s["title"], s.get("abstract"), names, known)):
             try:
                 result = answer.result()
             except Declined as declined:
@@ -111,12 +115,16 @@ def extract(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[s
             claims, dropped = validate.accept(
                 result, text, interventions, conditions, llm.extractor)
             repo.replace_claims(db, study["id"], claims)
-            repo.mark_extracted(db, study["id"], result.design, result.sample_size)
+            repo.mark_extracted(db, study["id"], result.design, result.sample_size,
+                                llm.extractor)
             stats["studies"] += 1
             stats["claims"] += len(claims)
             stats["dropped"] += len(dropped)
+            found = sorted({c["condition"].id for c in claims})
             progress.report(f"{len(claims)} claims", study["title"], study.get("abstract"),
-                            f"{len(dropped)} dropped in validation." if dropped else None)
+                            "; ".join(filter(None, [
+                                "Conditions: " + ", ".join(found) if found else None,
+                                "Dropped: " + "; ".join(dropped) if dropped else None])))
     return stats
 
 
@@ -144,6 +152,8 @@ def describe(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[
 
 
 def aggregate(db: Surreal) -> dict[str, int]:
-    """Recompute every link from the current claims."""
+    """Recompute every link from the current claims, and delete conditions that no
+    claim uses any more (re-extraction can leave some behind). Seeded ones stay."""
     links = grade.compute_links(repo.claims_with_studies(db))
-    return {"links": repo.replace_links(db, links)}
+    return {"links": repo.replace_links(db, links),
+            "conditions_removed": repo.prune_conditions(db, seed.condition_names())}

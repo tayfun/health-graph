@@ -1,6 +1,6 @@
 """Prompts. Bump VERSION whenever one changes: it is stored on every claim."""
 
-VERSION = "v2"
+VERSION = "v3"
 
 TRIAGE_SYSTEM = """\
 You screen biomedical abstracts and trial registrations for an evidence database \
@@ -29,9 +29,11 @@ other interventions.
 For each claim:
 - intervention: use exactly one of the names in the list you are given. If the \
 finding is about something not on the list, leave it out.
-- condition: the disease, symptom or health outcome, as a short canonical noun \
-phrase in title case without qualifiers ("Dementia", not "new dementia diagnoses \
-over seven years").
+- condition: the health condition in people that the finding is about. It must be \
+a disease or disorder ("Dementia", "Type 2 diabetes"), a symptom ("Fatigue", \
+"Diarrhea"), or a measure of health or body function that matters in itself \
+("Muscle strength", "Bone mineral density", "Kidney function"). See the rules \
+for naming conditions below.
 - relation: treatment (given to people who have the condition), prevention (given \
 to reduce the chance of developing it), risk (the intervention raises the chance \
 of the condition), or association (observational link with no clear role).
@@ -43,6 +45,40 @@ Claims whose quote is not found verbatim in the text are discarded.
 - effect size fields: fill them only with numbers that appear in the text for this \
 finding.
 - confidence: how clearly the text supports the claim as you have written it.
+
+Naming conditions:
+- If one of the known conditions you are given fits, use its name exactly.
+- Otherwise use the broadest common name that is still accurate, in sentence \
+case: "Muscle strength", not "Muscular Strength" or "Lower-limb muscle strength". \
+Put the detail elsewhere: the specific test or measurement goes in outcome, and \
+who was studied (for example postmenopausal women, or people taking cisplatin) \
+goes in population.
+- Keep a subtype only when it is a separately diagnosed disease, such as \
+"Alzheimer's disease" or "Vascular dementia". Otherwise use the parent: \
+"Osteoporosis", not "Postmenopausal osteoporosis"; "Inflammatory bowel disease", \
+not "Inflammatory bowel disease flare".
+- Use these names for common outcomes: "Exercise performance" for sport and \
+exercise performance of any kind (sprinting, jumping, endurance, aerobic \
+capacity); "Muscle mass" for muscle, lean or fat-free mass; "Body fat" for fat \
+mass or body fat percentage; "Cognitive function" for memory, attention and \
+thinking; "Kidney function" for measures of how well the kidneys work; "Kidney \
+damage" for kidney injury, including harm from medicines (nephrotoxicity).
+- Prefer the everyday name to the technical one when both are in common use.
+
+Leave out findings about these, which are not health conditions:
+- general safety outcomes such as "adverse events", "side effects", "safety" or \
+"tolerability". If the text names a specific harm, such as diarrhea, use that harm.
+- use of health care, such as hospital admissions or doctor visits, and costs.
+- blood, urine or tissue markers, such as creatinine, urea, lactate, cytokines \
+or gene expression, unless the text reports a diagnosed condition such as \
+hypomagnesemia.
+- effects on cells, tissues or molecules, such as cell death or wound healing \
+in cultured cells.
+- farm-animal production, such as growth rate, feed efficiency or meat quality.
+
+For animal and cell studies, extract a claim only when the text says the \
+experiment models a human condition, and name that condition: a mouse model of \
+depression gives "Depression".
 
 Also report the study design and sample size when the text states them. For animal \
 or cell studies use animal or in_vitro. If the text reports no findings about a \
@@ -67,6 +103,10 @@ def study_text(title: str, abstract: str | None) -> str:
     return f"Title: {title}\n\n{abstract or ''}".strip()
 
 
-def extract_user(title: str, abstract: str | None, interventions: list[str]) -> str:
-    names = "\n".join(f"- {n}" for n in interventions)
-    return f"Interventions:\n{names}\n\n{study_text(title, abstract)}"
+def extract_user(title: str, abstract: str | None, interventions: list[str],
+                 conditions: list[str]) -> str:
+    def bullets(names: list[str]) -> str:
+        return "\n".join(f"- {n}" for n in names)
+
+    return (f"Interventions:\n{bullets(interventions)}\n\n"
+            f"Known conditions:\n{bullets(conditions)}\n\n{study_text(title, abstract)}")

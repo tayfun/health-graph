@@ -21,6 +21,8 @@ def main() -> None:
                         help="studies per source and intervention (ingest), "
                              "or items per run (triage, extract, describe)")
     parser.add_argument("--only", help="ingest only interventions whose name contains this")
+    parser.add_argument("--redo", action="store_true",
+                        help="extract: also re-extract studies done by an older prompt version")
     parser.add_argument("--details", action="store_true",
                         help="triage, extract, describe: start unfolded (press d to toggle)")
     args = parser.parse_args()
@@ -44,7 +46,9 @@ def _run(db, step: str, args) -> object:
     from extract.llm import Claude  # needs API credentials, so import only when used
 
     llm = Claude()
-    run = {"triage": steps.triage, "extract": steps.extract, "describe": steps.describe}[step]
+    if step == "extract":
+        return steps.extract(db, llm, args.limit, args.details, args.redo)
+    run = {"triage": steps.triage, "describe": steps.describe}[step]
     return run(db, llm, args.limit, args.details)
 
 

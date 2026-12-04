@@ -50,7 +50,8 @@ class Claude:
         )
         return _parsed(response).description.strip()
 
-    def extract(self, title: str, abstract: str | None, interventions: list[str]) -> Extraction:
+    def extract(self, title: str, abstract: str | None, interventions: list[str],
+                conditions: list[str]) -> Extraction:
         response = self.client.beta.messages.parse(
             model=EXTRACT_MODEL,
             max_tokens=16000,
@@ -61,7 +62,7 @@ class Claude:
             system=prompts.EXTRACT_SYSTEM,
             messages=[{
                 "role": "user",
-                "content": prompts.extract_user(title, abstract, interventions),
+                "content": prompts.extract_user(title, abstract, interventions, conditions),
             }],
             output_format=Extraction,
         )
