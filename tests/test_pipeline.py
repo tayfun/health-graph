@@ -203,3 +203,7 @@ def test_merge_and_duplicates(db):
         "idiopathic inflammatory myopathy")
     assert normalise("Diabetes mellitus") == "diabete mellitus"  # "us" is not a plural
     assert normalise("Osteoporosis") == "osteoporosis"
+    linker = Linker(db, "condition")
+    assert repo.get_record(db, linker.find_or_create_condition("α-synucleinopathy"))["name"] == (
+        "α-synucleinopathy")
+    assert repo.get_record(db, linker.find_or_create_condition("gout"))["name"] == "Gout"

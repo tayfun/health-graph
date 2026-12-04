@@ -50,7 +50,9 @@ class Linker:
         if found:
             return found
         display = name.strip()
-        display = display[0].upper() + display[1:] if display else display
+        # Sentence case, but leave a leading symbol such as the Greek α alone.
+        if display[:1].isascii() and display[:1].islower():
+            display = display[0].upper() + display[1:]
         rid = repo.upsert_condition(self.db, display)
         self.index[normalise(name)] = rid
         return rid
