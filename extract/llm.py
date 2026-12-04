@@ -72,11 +72,15 @@ class Claude:
             # If the model declines a request, the API re-runs it on a fallback model.
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            system=prompts.EXTRACT_SYSTEM,
-            messages=[{
-                "role": "user",
-                "content": prompts.extract_user(title, abstract, interventions, conditions),
-            }],
+            # The instructions and the name lists are the same for every study in a
+            # run, so they are cached; only the study text is new on each call.
+            system=[{"type": "text", "text": prompts.EXTRACT_SYSTEM,
+                     "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": [
+                {"type": "text", "text": prompts.extract_lists(interventions, conditions),
+                 "cache_control": {"type": "ephemeral"}},
+                {"type": "text", "text": prompts.study_text(title, abstract)},
+            ]}],
             output_format=Extraction,
         )
         return _parsed(response)

@@ -169,10 +169,11 @@ def study_text(title: str, abstract: str | None) -> str:
     return f"Title: {title}\n\n{abstract or ''}".strip()
 
 
-def extract_user(title: str, abstract: str | None, interventions: list[str],
-                 conditions: list[str]) -> str:
+def extract_lists(interventions: list[str], conditions: list[str]) -> str:
+    """The names offered to the extractor. They are the same for every study in a
+    run, so they go before the study text and are cached with the instructions."""
     def bullets(names: list[str]) -> str:
-        return "\n".join(f"- {n}" for n in names)
+        return "\n".join(f"- {n}" for n in sorted(names))
 
     return (f"Interventions:\n{bullets(interventions)}\n\n"
-            f"Known conditions:\n{bullets(conditions)}\n\n{study_text(title, abstract)}")
+            f"Known conditions:\n{bullets(conditions)}")
