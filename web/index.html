@@ -556,10 +556,10 @@ window.addEventListener("scroll", () => {
 }, { passive: true });
 
 // "Intervention ? · Supplement" or "Condition ?". kindHelp adds a "?" for the kind too.
-function typeLabel(table, kind, kindHelp = false) {
+function typeLabel(table, kind, kindHelp = false, help = true) {
   return el("span", { class: `type ${table}` },
     table === "intervention" ? "Intervention" : "Condition",
-    helpButton(table),
+    help && helpButton(table),
     kind && el("span", { class: "kind" }, `· ${KINDS[kind] || kind}`),
     kind && kindHelp && helpButton("kind", KINDS[kind] || kind));
 }
@@ -588,11 +588,11 @@ function arrow(direction, text = ARROW[direction]) {
 function pairLine(link, big = false) {
   return el("div", { class: `pair${big ? " big" : ""}` },
     el("div", { class: "end" },
-      typeLabel("intervention", link.intervention_kind),
+      typeLabel("intervention", link.intervention_kind, false, big),
       el("a", { class: "name", href: `#/intervention/${link.intervention}` }, link.intervention_name)),
     arrow(link.direction),
     el("div", { class: "end right" },
-      typeLabel("condition"),
+      typeLabel("condition", null, false, big),
       el("a", { class: "name", href: `#/condition/${link.condition}` }, link.condition_name)));
 }
 
@@ -641,15 +641,19 @@ function legend() {
     el("div", { class: "pair" },
       el("div", { class: "end" }, typeLabel("intervention"), el("span", { class: "name" }, "something people take")),
       arrow("beneficial", "what it did"),
-      el("div", { class: "end right" }, typeLabel("condition"), el("span", { class: "name" }, "a health problem"))));
+      el("div", { class: "end right" }, typeLabel("condition"), el("span", { class: "name" }, "a health problem"))),
+    el("div", { class: "row small", style: "margin-top: 10px" },
+      el("span", { class: "meter", "aria-hidden": "true" }, [0, 1, 2, 3].map(i => el("i", { class: i < 3 ? "on" : null }))),
+      "How sure we can be", helpButton("sure"),
+      el("span", { class: "tag emerging", style: "margin-left: 8px" }, "New finding"), "Only recently found", helpButton("emerging")));
 }
 
 function linkCard(link) {
   return el("li", { class: "card" },
     pairLine(link),
     el("div", { class: "facts row" },
-      sureMeter(link.evidence_grade),
-      link.is_emerging && el("span", { class: "row" }, el("span", { class: "tag emerging" }, "New finding"), helpButton("emerging")),
+      sureMeter(link.evidence_grade, false),
+      link.is_emerging && el("span", { class: "tag emerging" }, "New finding"),
       el("span", { class: "muted small" }, `From ${plural(link.study_count, "study", "studies")}`
         + (link.last_seen ? `, newest ${link.last_seen.slice(0, 4)}` : "")),
       el("a", { class: "more", href: `#/claims/${link.intervention}/${link.condition}` }, "See what the studies said →")));
@@ -729,12 +733,12 @@ async function home() {
        [Object.keys(count).filter(k => terms.condition.some(c => c.id === k)).length, "health problems"],
        [terms.intervention.length, "treatments tracked"]]
         .map(([n, text]) => el("div", { class: "stat" }, el("b", {}, n.toLocaleString()), el("span", {}, text)))),
-    sectionHead("Most-studied health problems", "#/conditions", "All health problems →"),
+    sectionHead("Most-studied health problems", "#/conditions", "All health problems →", helpButton("condition", "health problem")),
     el("div", { class: "chips" }, popular.map(c => el("a", { class: "chip", href: `#/condition/${c.id}` },
       c.name, el("small", {}, plural(count[c.id].studies, "study", "studies"))))),
-    sectionHead("Treatments we track", "#/treatments", "All treatments →"),
+    sectionHead("Treatments we track", "#/treatments", "All treatments →", helpButton("intervention", "treatment")),
     el("ul", { class: "plain grid" }, terms.intervention.map(row => entityTile(row, "intervention", count[row.id] || null))),
-    sectionHead("New findings", "#/findings", "All findings →", helpButton("emerging")),
+    sectionHead("New findings", "#/findings", "All findings →"),
     el("p", { class: "lead" }, "Things scientists have only recently started to find. They might change as more studies come out."),
     emerging.length ? [legend(), el("ul", { class: "plain" }, emerging.slice(0, 5).map(linkCard))]
       : emptyBox("No new findings yet."));
@@ -743,7 +747,7 @@ async function home() {
 // A card in a grid of interventions or conditions.
 function entityTile(row, table, count) {
   return el("li", { class: "card linked" },
-    typeLabel(table, row.kind),
+    typeLabel(table, row.kind, false, false),
     el("a", { class: "title stretch", href: `#/${table}/${row.id}` }, row.name),
     row.description && el("p", { class: "desc" }, row.description),
     count !== undefined && el("div", { class: "foot" }, count
@@ -928,7 +932,8 @@ function found(f) {
   return f.confidence != null && f.confidence <= 0.5 && HINT[f.direction] || FOUND[f.direction];
 }
 
-function studyCard(findings) {
+function studyCard(findings, index = 0) {
+  const help = (...args) => index === 0 ? helpButton(...args) : null;
   const first = findings[0];
   const distinct = values => [...new Set(values.filter(Boolean))];
   const directions = distinct(findings.map(f => f.direction));
@@ -947,9 +952,9 @@ function studyCard(findings) {
         findings.length === 1 ? found(first) : directions.length === 1 ? FOUND[directions[0]] : FOUND.mixed),
       findings.length > 1 && el("span", { class: "muted small" }, `${findings.length} things measured`)),
     el("div", { class: "row", style: "margin-top: 6px" },
-      relations.map(r => el("span", { class: "tag" }, RELATIONS[r] || r)), helpButton("relation", "what the study was checking"),
-      el("span", { class: "tag" }, DESIGNS[first.design || "unknown"]), helpButton("design", "kind of study"),
-      first.sample_size != null && [el("span", { class: "tag" }, plural(first.sample_size, "person", "people")), helpButton("people")],
+      relations.map(r => el("span", { class: "tag" }, RELATIONS[r] || r)), help("relation", "what the study was checking"),
+      el("span", { class: "tag" }, DESIGNS[first.design || "unknown"]), help("design", "kind of study"),
+      first.sample_size != null && [el("span", { class: "tag" }, plural(first.sample_size, "person", "people")), help("people")],
       first.is_preprint && [el("span", { class: "tag emerging" }, "Not checked by other scientists yet"), helpButton("preprint")]),
     el("div", { class: "label" }, findings.length > 1 ? "What the study measured" : "What was measured"),
     el("ul", { class: "plain measured-list" }, measured),
@@ -988,7 +993,7 @@ async function claims(intervention, condition) {
     condition_name: c.name, direction: "mixed",
   };
   const explainer = (record, table) => el("div", { class: "card" },
-    typeLabel(table, record.kind, true),
+    typeLabel(table, record.kind, true, false),
     el("div", { class: "title", style: "margin-top: 4px" }, record.name),
     el("p", { class: "small" }, record.description || "We don't have a simple explanation for this yet."));
   show(
