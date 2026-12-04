@@ -5,6 +5,13 @@
 - Work only on the `main` branch. Do not create feature branches or pull requests.
 - Always commit and push completed changes to `origin/main` straight away. Do not wait for a go-ahead before committing or pushing.
 
+## Database
+
+- The database is SurrealDB 4. Write SurrealQL for version 4 and check the current docs before relying on remembered syntax, which may be from an older version.
+- Docs index for agents: https://surrealdb.com/docs/llms.txt
+- Agent skills and MCP server setup: https://surrealdb.com/docs/agents/instructions.md
+- Keep all SurrealQL inside `db/`.
+
 ## Project
 
 See [PLAN.md](PLAN.md) for the architecture and build plan.

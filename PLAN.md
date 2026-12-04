@@ -42,10 +42,23 @@ The Link record is what makes early-stage discoveries findable. The shingles vac
 ## Stack
 
 - **Language**: Python for the pipeline, since the biomedical tooling lives there.
-- **Database**: Postgres with pgvector, which covers relational data, graph-style joins and semantic search. A graph database is not needed at this scale.
+- **Database**: SurrealDB 4, which covers documents, graph edges, vector search (HNSW) and full-text search in one engine. See [Database](#database) below.
 - **Raw storage**: object storage or the local disk.
 - **Orchestration**: Dagster or Prefect; plain cron is enough to start.
 - **App**: FastAPI with a Next.js frontend.
+
+## Database
+
+We use SurrealDB 4 (4.0.2 was the latest release when this was written).
+
+- **Graph shape**: interventions, conditions and studies are records. A claim is a graph edge (`RELATE`) from an intervention to a condition that carries the study, direction, effect size, dose, population and quote. Condition hierarchies and intervention synonyms are edges too.
+- **Schemafull tables**: every table is defined with a strict schema, so extraction errors fail loudly instead of being stored.
+- **Thin data-access layer**: all queries live in `db/`. Nothing else in the codebase writes SurrealQL. Because raw source data is stored unchanged, the database can be rebuilt from scratch, or in another engine, if needed.
+- **Local development and tests**: use the embedded in-memory or file-backed mode from the Python SDK, so no database server is needed.
+- **Aggregation**: Link records are recomputed from claims by a pipeline step and stored, not calculated at query time.
+- **To verify when we start building**: that the Python SDK (`surrealdb` 3.0.0 on PyPI when this was written) supports a SurrealDB 4 server and embedded mode.
+
+Why not Postgres with pgvector: it is the more mature option and stronger at aggregation, but SurrealDB fits the graph model more directly and needs no extensions. The data-access layer keeps the choice reversible.
 
 ## Project layout
 
