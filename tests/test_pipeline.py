@@ -16,14 +16,14 @@ ABSTRACT = (
 
 
 def make_claim(**changes):
-    base = dict(
-        intervention="Herpes zoster vaccine", condition="dementia", relation="prevention",
-        direction="beneficial",
-        quote="Receiving the zoster vaccine reduced the probability of a new dementia\n"
+    base = {
+        "intervention": "Herpes zoster vaccine", "condition": "dementia", "relation": "prevention",
+        "direction": "beneficial",
+        "quote": "Receiving the zoster vaccine reduced the probability of a new dementia\n"
               "diagnosis over a follow-up period of seven years by 3.5 percentage points.",
-        outcome="new dementia diagnosis", population=None, dose=None, effect_measure="RD",
-        effect_value=-3.5, ci_low=None, ci_high=None, p_value=7.0, confidence=1.4,
-    )
+        "outcome": "new dementia diagnosis", "population": None, "dose": None, "effect_measure": "RD",
+        "effect_value": -3.5, "ci_low": None, "ci_high": None, "p_value": 7.0, "confidence": 1.4,
+    }
     return ExtractedClaim(**{**base, **changes})
 
 

@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ingest import ctgov, pubmed
-from ontology.linker import Linker, normalise
 from ontology import seed
+from ontology.linker import Linker, normalise
 
 PUBMED_XML = """<?xml version="1.0"?>
 <PubmedArticleSet>
@@ -58,7 +58,7 @@ def test_pubmed_parse():
     assert first["abstract"] == "BACKGROUND: Creatine may help.\nRESULTS: Memory improved (p = 0.01)."
     assert (first["pmid"], first["doi"], first["pmcid"]) == ("111", "10.1/ABC", "PMC9")
     assert first["design"] == "rct" and first["journal"] == "Journal of Examples"
-    assert first["published_at"] == datetime(2025, 3, 9, tzinfo=timezone.utc)
+    assert first["published_at"] == datetime(2025, 3, 9, tzinfo=UTC)
     assert first["url"] == "https://pubmed.ncbi.nlm.nih.gov/111/"
     assert not first["is_preprint"] and not first["is_retracted"]
 
@@ -87,7 +87,7 @@ def test_ctgov_parse():
     study = ctgov.parse(raw)
     assert study["nct_id"] == "NCT01" and study["title"] == "Official title"
     assert study["design"] == "rct" and study["sample_size"] == 40 and study["has_results"]
-    assert study["published_at"] == datetime(2020, 5, 1, tzinfo=timezone.utc)
+    assert study["published_at"] == datetime(2020, 5, 1, tzinfo=UTC)
     assert study["abstract"] == (
         "Summary.\nInterventions: Creatine; Placebo\nConditions: Sarcopenia\n"
         "Primary outcomes: Grip strength"

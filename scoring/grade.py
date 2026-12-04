@@ -7,7 +7,7 @@ assessment. It answers "what is the best kind of evidence behind this link?".
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 SYNTHESIS = {"meta_analysis", "systematic_review"}
@@ -22,7 +22,7 @@ AGREEMENT = 0.7
 
 def compute_links(claims: list[dict[str, Any]], now: datetime | None = None) -> list[dict]:
     """Aggregate claim rows (see repo.claims_with_studies) into link records."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     pairs: dict[tuple, list[dict]] = defaultdict(list)
     for claim in claims:
         if claim.get("is_retracted"):

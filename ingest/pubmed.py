@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
-from typing import Any, Iterator
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 
@@ -24,7 +25,7 @@ _DESIGN_BY_TYPE = {
     "Case Reports": "case_report",
 }
 _MONTHS = {m: i for i, m in enumerate(
-    "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), start=1)}
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], start=1)}
 
 
 def build_query(terms: list[str]) -> str:
@@ -127,7 +128,7 @@ def _published(article: ET.Element) -> datetime | None:
         day_text = _text(node.find("Day"))
         day = int(day_text) if day_text.isdigit() else 1
         try:
-            dates.append(datetime(int(year), month, day, tzinfo=timezone.utc))
+            dates.append(datetime(int(year), month, day, tzinfo=UTC))
         except ValueError:
-            dates.append(datetime(int(year), 1, 1, tzinfo=timezone.utc))
+            dates.append(datetime(int(year), 1, 1, tzinfo=UTC))
     return min(dates) if dates else None

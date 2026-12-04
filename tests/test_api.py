@@ -1,0 +1,40 @@
+from fastapi.testclient import TestClient
+
+from api.app import app
+from db import repo
+from ontology import seed
+from pipelines import steps
+from tests.test_pipeline import FakeLLM, study
+
+
+def test_api(db):
+    seed.apply(db)
+    repo.upsert_study(db, study("A natural experiment", pmid="1", url="https://example.org/1"))
+    steps.triage(db, FakeLLM())
+    steps.extract(db, FakeLLM())
+    steps.aggregate(db)
+
+    app.state.db = db
+    with TestClient(app) as client:
+        assert client.get("/api/stats").json()["link"] == 2
+        assert "Health Graph" in client.get("/").text
+
+        found = client.get("/api/search", params={"q": "shingles"}).json()
+        assert found["intervention"][0]["id"] == "herpes_zoster_vaccine"
+        assert client.get("/api/search", params={"q": "x"}).status_code == 422
+
+        all_links = client.get("/api/links").json()
+        assert {l["condition"] for l in all_links} == {"dementia", "hypertension"}
+        assert all_links[0]["id"] == [all_links[0]["intervention"], all_links[0]["condition"]]
+        assert client.get("/api/links", params={"emerging": True}).json() == []
+
+        dementia = client.get("/api/condition/dementia").json()
+        assert dementia["name"] == "Dementia"
+        assert dementia["links"][0]["intervention_name"] == "Herpes zoster vaccine"
+        assert client.get("/api/condition/nope").status_code == 404
+        assert client.get("/api/study/x").status_code == 404
+
+        (claim,) = client.get("/api/claims/herpes_zoster_vaccine/dementia").json()
+        assert claim["study_url"] == "https://example.org/1" and claim["design"] == "natural_experiment"
+        assert claim["quote"].startswith("Receiving the zoster vaccine")
+        assert client.get("/api/claims/creatine/dementia").json() == []

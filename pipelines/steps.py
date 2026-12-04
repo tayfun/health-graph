@@ -41,9 +41,7 @@ def triage(db: Surreal, llm, limit: int = 100) -> dict[str, int]:
     stats = {"relevant": 0, "irrelevant": 0, "skipped": 0}
     for study in repo.studies_by_triage(db, "pending", limit):
         # A registered trial with no posted results has nothing to extract yet.
-        if study["source"] == "ctgov" and not study.get("has_results"):
-            verdict = "irrelevant"
-        elif not study.get("abstract"):
+        if study["source"] == "ctgov" and not study.get("has_results") or not study.get("abstract"):
             verdict = "irrelevant"
         else:
             try:

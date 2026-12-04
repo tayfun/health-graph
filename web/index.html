@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Graph</title>
+<style>
+  :root {
+    --bg: #fafaf7; --surface: #ffffff; --text: #1c1f1d; --muted: #5f6763;
+    --line: #dfe3df; --accent: #1f6f5c; --accent-soft: #e3f1ec;
+    --good: #1f6f5c; --bad: #a3392b; --neutral: #5f6763; --warn: #8a5a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131614; --surface: #1b1f1d; --text: #e9ece9; --muted: #9aa39e;
+      --line: #2e3531; --accent: #6fc7ae; --accent-soft: #1d3029;
+      --good: #6fc7ae; --bad: #f0907f; --neutral: #9aa39e; --warn: #e0b35a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  header h1 { font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; }
+  header h1 a { color: inherit; text-decoration: none; }
+  header p { margin: 4px 0 20px; color: var(--muted); }
+  a { color: var(--accent); }
+  input[type=search] {
+    width: 100%; padding: 12px 14px; font: inherit; color: inherit;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  }
+  input[type=search]:focus-visible, a:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  h2 { font-size: 1.1rem; margin: 28px 0 10px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.875rem; }
+  ul.plain { list-style: none; margin: 0; padding: 0; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; margin-bottom: 8px;
+  }
+  a.card { display: block; color: inherit; text-decoration: none; }
+  a.card:hover { border-color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+  .title { font-weight: 600; }
+  .tag {
+    font-size: 0.8rem; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .tag.grade { background: var(--accent-soft); border-color: transparent; color: var(--text); }
+  .tag.emerging { border-color: var(--warn); color: var(--warn); }
+  .dir-beneficial { color: var(--good); }
+  .dir-harmful { color: var(--bad); }
+  .dir-no_effect, .dir-mixed { color: var(--neutral); }
+  blockquote {
+    margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent);
+  }
+  footer {
+    margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 0.875rem;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><a href="#/">Health Graph</a></h1>
+    <p>What published research says about drugs, vaccines, peptides, supplements and foods.</p>
+    <label class="small muted" for="q">Search a condition or an intervention</label>
+    <input id="q" type="search" placeholder="e.g. dementia, creatine, shingles vaccine" autocomplete="off">
+  </header>
+  <div id="view" aria-live="polite"></div>
+  <footer>
+    Health Graph summarises published research and shows how strong the evidence is.
+    It does not make recommendations and is not medical advice.
+    Evidence grades are an automated heuristic based on study design. Claims are extracted
+    by a language model, and each one is shown with the passage it came from so you can check it.
+  </footer>
+</main>
+<script>
+const view = document.getElementById("view");
+const input = document.getElementById("q");
+
+const GRADES = {
+  high: "High", moderate: "Moderate", low: "Low", very_low: "Very low", preclinical: "Preclinical",
+};
+const DIRECTIONS = {
+  beneficial: "Beneficial", harmful: "Harmful", no_effect: "No effect", mixed: "Mixed results",
+};
+const DESIGNS = {
+  meta_analysis: "Meta-analysis", systematic_review: "Systematic review", rct: "Randomised trial",
+  cohort: "Cohort study", case_control: "Case-control study", cross_sectional: "Cross-sectional study",
+  natural_experiment: "Natural experiment", case_report: "Case report", animal: "Animal study",
+  in_vitro: "Cell study", other: "Other design", unknown: "Design not stated",
+};
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v; else node.setAttribute(k, v);
+  }
+  for (const child of children.flat()) {
+    if (child != null && child !== false) node.append(child);
+  }
+  return node;
+}
+
+async function api(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(response.status === 404 ? "Not found." : "Something went wrong.");
+  return response.json();
+}
+
+function plural(n, word) {
+  return `${n} ${n === 1 ? word : (word.endsWith("y") ? word.slice(0, -1) + "ies" : word + "s")}`;
+}
+
+function linkCard(link, show) {
+  const title = show === "intervention" ? link.intervention_name
+    : show === "condition" ? link.condition_name
+    : `${link.intervention_name} → ${link.condition_name}`;
+  const designs = Object.entries(link.design_counts || {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([design, n]) => `${n} × ${(DESIGNS[design] || design).toLowerCase()}`).join(", ");
+  return el("li", {},
+    el("a", { class: "card", href: `#/claims/${link.intervention}/${link.condition}` },
+      el("div", { class: "row" },
+        el("span", { class: "title" }, title),
+        el("span", { class: `dir-${link.direction}` }, DIRECTIONS[link.direction]),
+        el("span", { class: "tag grade" }, `${GRADES[link.evidence_grade]} evidence`),
+        link.is_emerging && el("span", { class: "tag emerging" }, "Emerging")),
+      el("div", { class: "small muted" },
+        `${plural(link.study_count, "study")}: ${designs}`,
+        link.last_seen ? ` · latest ${link.last_seen.slice(0, 7)}` : "")));
+}
+
+function linkList(links, show, empty) {
+  if (!links.length) return el("p", { class: "muted" }, empty);
+  return el("ul", { class: "plain" }, links.map(link => linkCard(link, show)));
+}
+
+async function home() {
+  const [stats, emerging, all] = await Promise.all([
+    api("/api/stats"), api("/api/links?emerging=true"), api("/api/links"),
+  ]);
+  view.replaceChildren(
+    el("p", { class: "small muted" },
+      `${plural(stats.link, "link")} from ${plural(stats.claim, "claim")} across ${plural(stats.study, "study")}.`),
+    el("h2", {}, "Emerging links"),
+    el("p", { class: "small muted" }, "Recent findings that are not yet well established."),
+    linkList(emerging, "pair", "No emerging links yet."),
+    el("h2", {}, "All links"),
+    linkList(all, "pair", "No links yet. Run the pipeline to add some."));
+}
+
+async function search(text) {
+  const found = await api(`/api/search?q=${encodeURIComponent(text)}`);
+  const section = (title, rows, table) => rows.length ? [
+    el("h2", {}, title),
+    el("ul", { class: "plain" }, rows.map(row => el("li", {},
+      el("a", { class: "card", href: `#/${table}/${row.id}` },
+        el("div", { class: "row" },
+          el("span", { class: "title" }, row.name),
+          row.kind && el("span", { class: "tag" }, row.kind)),
+        row.synonyms.length ? el("div", { class: "small muted" }, row.synonyms.slice(0, 5).join(", ")) : null)))),
+  ] : [];
+  const nodes = [
+    ...section("Conditions", found.condition, "condition"),
+    ...section("Interventions", found.intervention, "intervention"),
+  ];
+  view.replaceChildren(...(nodes.length ? nodes : [el("p", { class: "muted" }, `Nothing found for "${text}".`)]));
+}
+
+async function entity(table, key) {
+  const record = await api(`/api/${table}/${key}`);
+  const other = table === "condition" ? "intervention" : "condition";
+  view.replaceChildren(
+    el("h2", {}, record.name, record.kind ? el("span", { class: "tag" }, record.kind) : null),
+    record.synonyms.length ? el("p", { class: "small muted" }, `Also known as: ${record.synonyms.join(", ")}`) : null,
+    el("p", { class: "small muted" }, table === "condition"
+      ? "Interventions studied for this condition:" : "Conditions this has been studied for:"),
+    linkList(record.links, other, "No evidence collected yet."));
+}
+
+function effect(claim) {
+  if (claim.effect_value == null) return null;
+  let text = `${claim.effect_measure || "Effect"} ${claim.effect_value}`;
+  if (claim.ci_low != null && claim.ci_high != null) text += ` (${claim.ci_low} to ${claim.ci_high})`;
+  if (claim.p_value != null) text += `, p = ${claim.p_value}`;
+  return text;
+}
+
+async function claims(intervention, condition) {
+  const [rows, i, c] = await Promise.all([
+    api(`/api/claims/${intervention}/${condition}`),
+    api(`/api/intervention/${intervention}`), api(`/api/condition/${condition}`),
+  ]);
+  const link = i.links.find(l => l.condition === condition);
+  view.replaceChildren(
+    el("h2", {},
+      el("a", { href: `#/intervention/${intervention}` }, i.name), " → ",
+      el("a", { href: `#/condition/${condition}` }, c.name)),
+    link ? el("p", { class: "row" },
+      el("span", { class: `dir-${link.direction}` }, DIRECTIONS[link.direction]),
+      el("span", { class: "tag grade" }, `${GRADES[link.evidence_grade]} evidence`),
+      link.is_emerging && el("span", { class: "tag emerging" }, "Emerging"),
+      el("span", { class: "small muted" }, `${plural(link.study_count, "study")}, ${plural(link.claim_count, "claim")}`)) : null,
+    rows.length ? el("ul", { class: "plain" }, rows.map(claim => el("li", { class: "card" },
+      el("div", { class: "row" },
+        el("span", { class: `title dir-${claim.direction}` }, DIRECTIONS[claim.direction]),
+        el("span", { class: "tag" }, claim.relation),
+        el("span", { class: "tag" }, DESIGNS[claim.design || "unknown"]),
+        claim.sample_size != null && el("span", { class: "tag" }, `n = ${claim.sample_size.toLocaleString()}`),
+        claim.is_preprint && el("span", { class: "tag emerging" }, "Preprint, not peer reviewed")),
+      el("blockquote", {}, claim.quote),
+      el("div", { class: "small muted" },
+        [effect(claim), claim.population, claim.dose].filter(Boolean).join(" · ")),
+      el("div", { class: "small" },
+        claim.study_url
+          ? el("a", { href: claim.study_url, rel: "noopener", target: "_blank" }, claim.study_title)
+          : claim.study_title,
+        el("span", { class: "muted" },
+          [claim.journal, claim.published_at && claim.published_at.slice(0, 7)].filter(Boolean).map(t => ` · ${t}`).join(""))))))
+      : el("p", { class: "muted" }, "No claims for this pair."));
+}
+
+async function route() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  try {
+    if (parts[0] === "search" && parts[1]) { input.value = parts[1]; await search(parts[1]); }
+    else if ((parts[0] === "condition" || parts[0] === "intervention") && parts[1]) await entity(parts[0], parts[1]);
+    else if (parts[0] === "claims" && parts[2]) await claims(parts[1], parts[2]);
+    else { input.value = ""; await home(); }
+  } catch (error) {
+    view.replaceChildren(el("p", { class: "muted" }, error.message));
+  }
+}
+
+let timer;
+input.addEventListener("input", () => {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const text = input.value.trim();
+    location.hash = text.length >= 2 ? `#/search/${encodeURIComponent(text)}` : "#/";
+  }, 250);
+});
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
