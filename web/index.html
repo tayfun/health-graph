@@ -141,6 +141,10 @@
     border: 1px solid var(--line); background: var(--surface); color: var(--text);
   }
   .chip:hover { border-color: var(--accent); }
+  .more-button {
+    margin-top: 10px; padding: 6px 14px; font: inherit; font-size: 0.925rem; cursor: pointer;
+    color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 999px;
+  }
 
   blockquote {
     margin: 4px 0 8px; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent);
@@ -494,25 +498,46 @@ function entityCard(row, table) {
 // Pages
 // ---------------------------------------------------------------------------
 
+// Show the first few nodes, with a button that reveals the rest.
+function firstFew(nodes, few, wrap, label) {
+  const box = wrap(nodes.slice(0, few));
+  if (nodes.length <= few) return box;
+  const button = el("button", { class: "more-button", type: "button" }, label(nodes.length));
+  button.addEventListener("click", () => { box.append(...nodes.slice(few)); button.remove(); });
+  return [box, button];
+}
+
 async function home() {
   const [terms, emerging, all] = await Promise.all([
     api("/api/terms"), api("/api/links?emerging=true"), api("/api/links"),
   ]);
-  const chips = (rows, table) => el("div", { class: "chips" },
-    rows.map(row => el("a", { class: "chip", href: `#/${table}/${row.id}` }, row.name)));
+  // Most-studied first, so the first few chips are the ones with something to show.
+  const studies = {};
+  for (const link of all) {
+    studies[link.intervention] = (studies[link.intervention] || 0) + link.study_count;
+    studies[link.condition] = (studies[link.condition] || 0) + link.study_count;
+  }
+  const chips = (rows, table) => firstFew(
+    [...rows].sort((a, b) => (studies[b.id] || 0) - (studies[a.id] || 0) || a.name.localeCompare(b.name))
+      .map(row => el("a", { class: "chip", href: `#/${table}/${row.id}` }, row.name)),
+    12, nodes => el("div", { class: "chips" }, nodes), n => `Show all ${n}`);
+  const findings = (links, empty) => links.length
+    ? firstFew(links.map(linkCard), 10, nodes => el("ul", { class: "plain" }, nodes), n => `Show all ${n} findings`)
+    : el("p", { class: "muted" }, empty);
   show(
     el("h2", { class: "row" }, "Health problems we look at", typeLabel("condition")),
+    el("p", { class: "lead" }, "The ones studied most are first."),
     chips(terms.condition, "condition"),
     el("h2", { class: "row" }, "Things people take that we look at", typeLabel("intervention")),
     chips(terms.intervention, "intervention"),
     el("h2", { class: "row" }, "New findings", helpButton("emerging")),
     el("p", { class: "lead" }, "Things scientists have only recently started to find. They might change as more studies come out."),
     emerging.length ? legend() : null,
-    linkList(emerging, "No new findings yet."),
+    findings(emerging, "No new findings yet."),
     el("h2", {}, "All findings"),
     el("p", { class: "lead" }, "Everything we have found so far, with the most-studied first."),
     all.length ? legend() : null,
-    linkList(all, "Nothing here yet. We haven't finished reading the studies."));
+    findings(all, "Nothing here yet. We haven't finished reading the studies."));
 }
 
 async function search(text) {
