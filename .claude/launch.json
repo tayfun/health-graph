@@ -4,8 +4,28 @@
     {
       "name": "api",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--env-file", ".env", "uvicorn", "api.app:app", "--port", "8000"],
+      "runtimeArgs": [
+        "run",
+        "--env-file",
+        ".env",
+        "uvicorn",
+        "api.app:app",
+        "--port",
+        "8000"
+      ],
       "port": 8000
+    },
+    {
+      "name": "static",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8090",
+        "--directory",
+        "site"
+      ],
+      "port": 8090
     }
   ]
 }

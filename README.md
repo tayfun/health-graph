@@ -114,6 +114,27 @@ Then start the API and search page at http://localhost:8000:
 uv run uvicorn api.app:app
 ```
 
+### Publishing the site
+
+Run locally, the page gets its data from the API, which reads SurrealDB. The public site on GitHub Pages has no server, so `export` asks the API every question the page can need and saves the answers as JSON files, together with a copy of the page marked to read them:
+
+```bash
+uv run python -m pipelines.run export --out site
+```
+
+```bash
+python3 -m http.server 8090 --directory site
+```
+
+Studies are filtered and paged, and search runs, in the browser from two full lists, so search matches names and synonyms by their letters rather than with the database's full-text search.
+
+The `Publish site` workflow (`.github/workflows/pages.yml`) runs the export against the hosted database and deploys it on each push to `main`, every morning at 06:00 UTC to pick up pipeline runs, and by hand from the Actions tab. To set it up, once:
+
+1. In the repository's Settings → Secrets and variables → Actions, add `HG_DB_URL`, `HG_DB_USER` and `HG_DB_PASS`, and `HG_DB_NAMESPACE` or `HG_DB_DATABASE` if they aren't the defaults. The export only reads, so a database user with the viewer role is enough, and safer than the user the pipeline writes with.
+2. In Settings → Pages, set Source to GitHub Actions.
+
+The site is then at https://tayfun.github.io/health-graph/.
+
 ### Checking extraction quality
 
 `evals/extraction.json` lists 27 studies with the findings a careful reader would extract from each, including traps: expected vaccine reactions, farm-animal and plant studies, measurements that should become conditions, and results reported only within one group. The eval runs the extractor on them, applies the same checks as the pipeline, and reports recall, precision, direction accuracy and weak-hint accuracy, with what went wrong in each study. It reads studies from the database but writes nothing to it, and offers the model only the seeded condition names so results don't depend on earlier runs. Run it after changing the prompt or the model:

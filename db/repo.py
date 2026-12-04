@@ -433,6 +433,17 @@ def search(db: Surreal, text: str, limit: int = 20) -> dict[str, list[dict[str, 
     return out
 
 
+def search_index(db: Surreal) -> dict[str, list[dict[str, Any]]]:
+    """Every intervention and condition with its synonyms, for searching in the
+    browser when the site is exported as static files."""
+    return {
+        "intervention": _one(db, """SELECT id, name, kind, description, synonyms
+                                    FROM intervention ORDER BY name"""),
+        "condition": _one(db, """SELECT id, name, description, synonyms
+                                 FROM condition ORDER BY name"""),
+    }
+
+
 def counts(db: Surreal) -> dict[str, int]:
     out = {}
     for table in ("intervention", "condition", "study", "claim", "link"):

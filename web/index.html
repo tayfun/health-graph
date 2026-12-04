@@ -535,10 +535,57 @@ function show(...nodes) {
   view.replaceChildren(...nodes.flat().filter(node => node != null && node !== false));
 }
 
+// Run locally, the page asks the API, which reads the database. The static export
+// (for GitHub Pages) marks the page, and the same questions are answered from
+// data/*.json instead; see api/export.py.
+const STATIC = document.querySelector('meta[name="hg-data"]')?.content === "static";
+
 async function api(path) {
+  return STATIC ? staticApi(path) : getJson(path);
+}
+
+async function getJson(path) {
   const response = await fetch(path);
   if (!response.ok) throw new Error(response.status === 404 ? "We couldn't find that page." : "Something went wrong. Try again.");
   return response.json();
+}
+
+const files = {};
+function file(name) { return files[name] ??= getJson(`data/${name}.json`); }
+
+async function staticApi(path) {
+  const url = new URL(path, location.href);
+  const [what, ...rest] = url.pathname.split("/api/")[1].split("/").map(decodeURIComponent);
+  const q = url.searchParams;
+  if (what === "links") return file(q.get("emerging") === "true" ? "links-emerging" : "links");
+  if (what === "studies") return studiesFrom(await file("studies"), q);
+  if (what === "search") return searchIn(await file("search"), q.get("q") || "");
+  return file([what, ...rest].map(encodeURIComponent).join("/"));
+}
+
+// The same filtering and paging as /api/studies (db/repo.py studies_page).
+function studiesFrom(all, q) {
+  const page = Math.max(1, Number(q.get("page")) || 1), per = Number(q.get("per_page")) || 25;
+  const words = (q.get("q") || "").trim().toLowerCase(), design = q.get("design") || "";
+  const picked = all.studies.filter(s => (!design || (s.design || "unknown") === design)
+    && (!words || s.title.toLowerCase().includes(words)));
+  return { total: picked.length, page, per_page: per, designs: all.designs,
+           studies: picked.slice((page - 1) * per, page * per) };
+}
+
+// Name and synonym search, close to /api/search: exact names first, then names
+// that start with the text, then the rest. "vaccines" also finds "vaccine".
+function searchIn(index, text) {
+  const lq = text.trim().toLowerCase();
+  const forms = [lq, lq.replace(/(?<=\w{3})(es|s)$/, "")];
+  const hit = s => forms.some(f => f && s.toLowerCase().includes(f));
+  const rank = row => row.name.toLowerCase() === lq ? 0 : row.name.toLowerCase().startsWith(lq) ? 1 : 2;
+  const out = {};
+  for (const table of ["intervention", "condition"]) {
+    out[table] = index[table].filter(row => hit(row.name) || (row.synonyms || []).some(hit))
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, 20);
+  }
+  return out;
 }
 
 function plural(n, word, many) {

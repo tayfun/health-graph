@@ -1,0 +1,66 @@
+# Publish the site to GitHub Pages as static files.
+#
+# Local runs serve the page from the API, which reads SurrealDB. This workflow
+# instead exports every answer the page needs from the hosted database into JSON
+# files (api/export.py) and publishes those, so the live site needs no server and
+# never touches the database. It runs on each push to main, every morning to pick
+# up pipeline runs, and by hand from the Actions tab.
+#
+# Needs repository secrets HG_DB_URL, HG_DB_USER and HG_DB_PASS (HG_DB_NAMESPACE
+# and HG_DB_DATABASE if not the defaults), and Pages set to deploy from GitHub
+# Actions. See "Publishing the site" in the README.
+
+name: Publish site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HG_DB_URL: ${{ secrets.HG_DB_URL }}
+      HG_DB_USER: ${{ secrets.HG_DB_USER }}
+      HG_DB_PASS: ${{ secrets.HG_DB_PASS }}
+      HG_DB_NAMESPACE: ${{ secrets.HG_DB_NAMESPACE || 'health_graph' }}
+      HG_DB_DATABASE: ${{ secrets.HG_DB_DATABASE || 'main' }}
+    steps:
+      - uses: actions/checkout@v7
+      # Without the secret the export would read an empty local database and
+      # publish an empty site.
+      - name: Check the database secrets are set
+        run: |
+          if [ -z "$HG_DB_URL" ] || [ -z "$HG_DB_USER" ]; then
+            echo "::error::Set the HG_DB_URL, HG_DB_USER and HG_DB_PASS repository secrets."
+            exit 1
+          fi
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen
+      - name: Export the site from the database
+        run: uv run python -m pipelines.run export --out site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

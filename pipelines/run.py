@@ -11,7 +11,7 @@ from ontology import seed
 from pipelines import steps
 
 STEPS = ("schema", "seed", "ingest", "triage", "extract", "describe", "aggregate", "stats",
-         "all", "duplicates", "merge")
+         "all", "duplicates", "merge", "export")
 # Steps that "all" runs, in order.
 PIPELINE = STEPS[:STEPS.index("stats")]
 
@@ -27,6 +27,8 @@ def main() -> None:
     parser.add_argument("--only", help="ingest only interventions whose name contains this")
     parser.add_argument("--redo", action="store_true",
                         help="extract: also re-extract studies done by an older prompt version")
+    parser.add_argument("--out", default="site",
+                        help="export: folder to write the static site to")
     parser.add_argument("--details", action="store_true",
                         help="triage, extract, describe: start unfolded (press d to toggle)")
     args = parser.parse_args()
@@ -51,6 +53,12 @@ def _run(db, step: str, args) -> object:
         return repo.counts(db)
     if step == "merge":
         return steps.merge(db, args.name, args.into)
+    if step == "export":
+        from pathlib import Path
+
+        from api.export import export
+
+        return export(db, Path(args.out))
     from extract.llm import Claude  # needs API credentials, so import only when used
 
     llm = Claude()

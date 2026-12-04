@@ -90,3 +90,43 @@ def test_query_signs_in_again_when_the_session_ends():
         return db
 
     assert query(SimpleNamespace(app=SimpleNamespace(state=state)), fn) == "fresh"
+
+
+def test_export(db, tmp_path):
+    import json
+
+    from api.export import MARKER, export
+
+    seed.apply(db)
+    repo.upsert_study(db, study("A natural experiment", pmid="1", url="https://example.org/1"))
+    steps.triage(db, FakeLLM())
+    steps.extract(db, FakeLLM())
+    steps.aggregate(db)
+
+    result = export(db, tmp_path / "site")
+    site = tmp_path / "site"
+    page = (site / "index.html").read_text()
+    assert MARKER in page and "<head>\n" + MARKER in page
+    assert (site / ".nojekyll").exists()
+
+    def read(name):
+        return json.loads((site / "data" / f"{name}.json").read_text())
+
+    # Each file holds what the API answers for the same question.
+    app.state.db = db
+    with TestClient(app) as client:
+        assert read("terms") == client.get("/api/terms").json()
+        assert read("condition/dementia") == client.get("/api/condition/dementia").json()
+        assert read("claims/herpes_zoster_vaccine/dementia") == client.get(
+            "/api/claims/herpes_zoster_vaccine/dementia").json()
+        assert read("links-emerging") == client.get("/api/links?emerging=true").json()
+        assert read("counts") == client.get("/api/counts").json()
+    studies = read("studies")
+    assert [s["title"] for s in studies["studies"]] == ["A natural experiment"]
+    assert studies["designs"] == ["natural_experiment"]
+    assert "shingles vaccine" in next(
+        row for row in read("search")["intervention"]
+        if row["id"] == "herpes_zoster_vaccine")["synonyms"]
+    assert result["studies"] == 1
+    # Every condition and intervention has its own file.
+    assert (site / "data" / "intervention" / "bpc_157.json").exists()
