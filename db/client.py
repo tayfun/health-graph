@@ -64,20 +64,17 @@ def connect(url: str | None = None) -> Iterator[Surreal]:
         Path(url.removeprefix("file://")).parent.mkdir(parents=True, exist_ok=True)
     namespace = os.environ.get("HG_DB_NAMESPACE", DEFAULT_NAMESPACE)
     database = os.environ.get("HG_DB_DATABASE", DEFAULT_DATABASE)
-    with Surreal(url) as db:
-        token = os.environ.get("HG_DB_TOKEN")
-        user = os.environ.get("HG_DB_USER")
-        if token:
-            db.authenticate(token)
-        elif user:
-            db.signin(
-                {
-                    "namespace": namespace,
-                    "database": database,
-                    "username": user,
-                    "password": os.environ.get("HG_DB_PASS", ""),
-                }
-            )
+    token = os.environ.get("HG_DB_TOKEN")
+    user = os.environ.get("HG_DB_USER")
+    auth = token or None
+    if user and not token:
+        auth = {"namespace": namespace, "database": database, "username": user,
+                "password": os.environ.get("HG_DB_PASS", "")}
+    # Given as auth, rather than by calling signin, the connection signs in again
+    # by itself after it reconnects and before its token expires. A signin call is
+    # replayed with the token it got, which a long run outlives: the connection
+    # then comes back signed out.
+    with Surreal(url, auth=auth) as db:
         db.use(namespace, database)
         yield db
 
