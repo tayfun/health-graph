@@ -28,12 +28,18 @@ def client() -> httpx.Client:
 
 
 def get(http: httpx.Client, url: str, params: dict, retries: int = 4) -> httpx.Response:
-    """GET with backoff on rate limits and transient server errors."""
+    """GET with backoff on rate limits, transient server errors, and connections
+    that time out or drop, also part way through the response."""
     for attempt in range(retries):
-        response = http.get(url, params=params)
-        if response.status_code not in (429, 500, 502, 503, 504):
-            response.raise_for_status()
-            return response
+        try:
+            response = http.get(url, params=params)
+        except httpx.TransportError:
+            if attempt == retries - 1:
+                raise
+        else:
+            if response.status_code not in (429, 500, 502, 503, 504):
+                response.raise_for_status()
+                return response
         time.sleep(2**attempt)
     response.raise_for_status()
     return response

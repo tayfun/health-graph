@@ -290,3 +290,27 @@ def test_ingest_top_takes_the_most_cited_new_studies(db, monkeypatch):
     assert steps.add_mesh(db) == {"without_mesh": 2, "updated": 2}
     assert repo.pmids_without_mesh(db) == []
     assert repo.get_record(db, repo.find_study(db, pmid="9"))["mesh"][0]["code"] == "D1"
+
+
+def test_get_tries_again_when_the_connection_drops(monkeypatch):
+    import httpx
+    import pytest
+
+    from ingest import common
+
+    monkeypatch.setattr(common.time, "sleep", lambda seconds: None)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) < 3:
+            raise httpx.RemoteProtocolError("peer closed connection", request=request)
+        return httpx.Response(200, text="ok")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        assert common.get(http, "https://example.org/", {}).text == "ok"
+        assert len(calls) == 3
+        calls.clear()
+        with pytest.raises(httpx.RemoteProtocolError):
+            common.get(http, "https://example.org/", {}, retries=2)
+        assert len(calls) == 2
