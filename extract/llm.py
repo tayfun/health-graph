@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 import anthropic
+import pydantic
 
 from extract import prompts
 from extract.schema import Description, Duplicates, Extraction, Triage
@@ -29,7 +30,8 @@ class Claude:
         return f"{self.extract_model}/{prompts.VERSION}"
 
     def triage(self, title: str, abstract: str | None) -> Triage:
-        response = self.client.messages.parse(
+        return _ask(
+            self.client.messages.parse,
             model=TRIAGE_MODEL,
             max_tokens=1024,
             output_config={"effort": "low"},
@@ -37,24 +39,24 @@ class Claude:
             messages=[{"role": "user", "content": prompts.study_text(title, abstract)}],
             output_format=Triage,
         )
-        return _parsed(response)
 
     def describe(self, name: str, kind: str | None = None) -> str:
         """A plain-language explanation of an intervention or condition."""
-        response = self.client.messages.parse(
+        return _ask(
+            self.client.messages.parse,
             model=TRIAGE_MODEL,
             max_tokens=1024,
             output_config={"effort": "low"},
             system=prompts.DESCRIBE_SYSTEM,
             messages=[{"role": "user", "content": prompts.describe_user(name, kind)}],
             output_format=Description,
-        )
-        return _parsed(response).description.strip()
+        ).description.strip()
 
     def duplicates(self, names: list[str], seeded: set[str],
                    table: str = "condition") -> Duplicates:
         """Groups of condition (or intervention) names that mean the same thing."""
-        response = self.client.messages.parse(
+        return _ask(
+            self.client.messages.parse,
             model=self.extract_model,
             max_tokens=8000,
             output_config={"effort": "medium"},
@@ -63,13 +65,13 @@ class Claude:
                        "content": prompts.duplicates_user(names, seeded, table)}],
             output_format=Duplicates,
         )
-        return _parsed(response)
 
     def extract(self, title: str, abstract: str | None, interventions: list[str],
                 conditions: list[str], mesh: list[str] | None = None) -> Extraction:
         """Claims from one study. interventions and conditions are the names known
         already; mesh is the study's MeSH terms."""
-        response = self.client.beta.messages.parse(
+        return _ask(
+            self.client.beta.messages.parse,
             model=self.extract_model,
             max_tokens=16000,
             output_config={"effort": "medium"},
@@ -87,10 +89,16 @@ class Claude:
             ]}],
             output_format=Extraction,
         )
-        return _parsed(response)
 
 
-def _parsed(response):
+def _ask(parse, **request):
+    """Make one request and return the parsed answer, or raise Declined if the model
+    refused, ran out of room, or wrote something that does not fit the format."""
+    try:
+        response = parse(**request)
+    except pydantic.ValidationError as error:
+        # The SDK parses the answer before returning it, so a cut-off one fails here.
+        raise Declined("unreadable answer") from error
     if response.stop_reason in ("refusal", "max_tokens") or response.parsed_output is None:
         raise Declined(response.stop_reason)
     return response.parsed_output

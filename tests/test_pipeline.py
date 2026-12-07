@@ -305,6 +305,26 @@ def test_all_runs_every_step_until_nothing_is_waiting(db, monkeypatch, capsys):
     assert "claims 9 +9" in lines and "studies 3" in lines
 
 
+def test_an_unreadable_answer_is_declined():
+    from types import SimpleNamespace
+
+    import pydantic
+    import pytest
+
+    from extract.llm import Declined, _ask
+    from extract.schema import Triage
+
+    def cut_off(**request):
+        pydantic.TypeAdapter(Triage).validate_json('{"relevant": true, "reas')
+
+    with pytest.raises(Declined, match="unreadable"):
+        _ask(cut_off, model="any")
+    with pytest.raises(Declined, match="max_tokens"):
+        _ask(lambda **request: SimpleNamespace(stop_reason="max_tokens", parsed_output=None))
+    answer = SimpleNamespace(stop_reason="end_turn", parsed_output="parsed")
+    assert _ask(lambda **request: answer) == "parsed"
+
+
 def test_took():
     from pipelines.progress import took
 
