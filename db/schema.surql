@@ -116,10 +116,9 @@ DEFINE FIELD OVERWRITE has_results ON TABLE study TYPE option<bool>;
 -- MeSH terms the source indexed the study under, e.g.
 -- { code: 'D003924', name: 'Diabetes Mellitus, Type 2', major: true }. They tie the
 -- names papers use to standard IDs. NONE until the source has indexed the study.
-DEFINE FIELD OVERWRITE mesh ON TABLE study TYPE option<array<object>>;
-DEFINE FIELD OVERWRITE mesh[*].code ON TABLE study TYPE string;
-DEFINE FIELD OVERWRITE mesh[*].name ON TABLE study TYPE string;
-DEFINE FIELD OVERWRITE mesh[*].major ON TABLE study TYPE bool DEFAULT false;
+-- FLEXIBLE, not a field per key: SurrealDB 4 refuses to add a required key to a
+-- table that already holds records.
+DEFINE FIELD OVERWRITE mesh ON TABLE study TYPE option<array<object>> FLEXIBLE;
 
 -- Pipeline state.
 DEFINE FIELD OVERWRITE triage ON TABLE study
