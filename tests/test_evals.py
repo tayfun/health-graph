@@ -101,7 +101,7 @@ def test_test_set_is_well_formed():
     ids = [case_id(c) for c in cases]
     assert len(ids) == len(set(ids)) >= 25
     directions = {"beneficial", "harmful", "no_effect", "mixed"}
-    tracked = {"Creatine", "Magnesium", "Herpes zoster vaccine"}
+    tracked = {"Creatine", "Magnesium", "Herpes zoster vaccine", "Omega-3 fatty acids"}
     for case in cases:
         assert case.get("why"), case_id(case)
         for f in case["findings"]:

@@ -128,11 +128,14 @@
     },
     {
       "pmid": "43114251",
-      "why": "Null associations stated only collectively for magnesium; omega-3 is not tracked.",
+      "why": "Null associations stated only collectively for magnesium, and one by one for omega-3.",
       "findings": [
         {"intervention": "Magnesium", "condition": ["Depression"], "direction": ["no_effect"]},
         {"intervention": "Magnesium", "condition": ["Anxiety"], "direction": ["no_effect"]},
-        {"intervention": "Magnesium", "condition": ["Suicidal ideation"], "direction": ["no_effect"], "required": false}
+        {"intervention": "Magnesium", "condition": ["Suicidal ideation"], "direction": ["no_effect"], "required": false},
+        {"intervention": "Omega-3 fatty acids", "condition": ["Depression"], "direction": ["no_effect"]},
+        {"intervention": "Omega-3 fatty acids", "condition": ["Anxiety"], "direction": ["no_effect"]},
+        {"intervention": "Omega-3 fatty acids", "condition": ["Suicidal ideation"], "direction": ["no_effect"], "required": false}
       ]
     },
     {
