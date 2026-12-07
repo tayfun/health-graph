@@ -55,7 +55,16 @@ One command runs every step in order: schema, seed, ingest, mesh, triage, extrac
 uv run python -m pipelines.run all --top 500
 ```
 
-With `--top` it ingests the most cited recent studies on any topic; without it, it searches for the seeded interventions, `--limit` studies from each search. Either way it then triages, extracts and describes everything that is waiting, not only what this run ingested, working in batches of `--limit`. That includes any backlog from earlier runs, and with `--redo` every study extracted by an older prompt, so check `stats` first if model cost matters. The steps are described one by one below.
+With `--top` it ingests the most cited recent studies on any topic; without it, it searches for the seeded interventions, `--limit` studies from each search. Either way it then triages, extracts and describes everything that is waiting, not only what this run ingested; `--limit` does not hold those steps back here.
+
+In a terminal every step shows a status bar on the last line, with the share done, the count and roughly how long is left, under the line it prints for each study:
+
+```
+▸ [125/500] 2 claims   Finerenone in Persons with Chronic Kidney Disease without Diabetes.
+extract ━━━━━━──────────────────  25%  125 of 500 studies  about 3 min left
+```
+
+Ingest shows one bar for the citation lookups and another for storing the studies. When the output is not a terminal there is no bar, only the lines. That includes any backlog from earlier runs, and with `--redo` every study extracted by an older prompt, so check `stats` first if model cost matters. The steps are described one by one below.
 
 ```bash
 uv run python -m pipelines.run schema

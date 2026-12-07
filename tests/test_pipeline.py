@@ -288,10 +288,26 @@ def test_all_runs_every_step_until_nothing_is_waiting(db, monkeypatch, capsys):
     run.run_all(db, SimpleNamespace(limit=2, only=None, top=None, details=False, redo=False))
 
     printed = [line.split(":")[0] for line in capsys.readouterr().out.splitlines()]
-    # Three studies in batches of two: two runs that do something, then one that
-    # finds nothing left. Describe has one new intervention to explain.
-    assert printed == ["schema", "seed", "ingest", "mesh", *["triage"] * 3, *["extract"] * 3,
+    # The limit of two is lifted: each step does all three studies in one run, then
+    # runs once more and finds nothing left. Describe has one new intervention.
+    assert printed == ["schema", "seed", "ingest", "mesh", *["triage"] * 2, *["extract"] * 2,
                        *["describe"] * 2, "aggregate"]
     assert repo.studies_by_triage(db, "pending") == []
     assert repo.studies_to_extract(db) == []
     assert repo.counts(db)["link"] == 3
+
+
+def test_status_bar():
+    from pipelines.progress import BAR_CELLS, Progress, bar_text
+
+    text = bar_text("extract", 125, 500, "studies", elapsed=60)
+    assert text == f"extract {'━' * 6}{'─' * (BAR_CELLS - 6)}  25%  125 of 500 studies  about 3 min left"
+    assert bar_text("mesh", 0, 2000, "studies", 0).endswith("  0%  0 of 2,000 studies")
+    assert bar_text("triage", 9, 9, "studies", 5).endswith("100%  9 of 9 studies")
+    assert len(bar_text("extract", 1, 500, "studies", 60, columns=30)) == 29
+    # Without a terminal there is no bar, and nothing breaks.
+    with Progress("citations", 400, noun="papers", foldable=False) as progress:
+        progress.tick(200)
+        progress.tick(400)
+        progress.report("stored", "A paper")
+    assert progress.done == 401

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import sys
-import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
@@ -47,12 +46,12 @@ def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, A
 
     Each run goes further back, past what earlier runs stored."""
     stats: dict[str, Any] = {}
-    with client() as http:
-        for item in seed.load()["interventions"]:
-            if only and only.lower() not in item["name"].lower():
-                continue
+    items = [item for item in seed.load()["interventions"]
+             if not only or only.lower() in item["name"].lower()]
+    with client() as http, Progress("ingest", len(items), noun="interventions",
+                                    foldable=False) as progress:
+        for item in items:
             terms = item["search_terms"]
-            _say(f"ingest: searching for {item['name']}")
             strong = pubmed.build_query(terms, strong=True)
             newest = _new_pmids(db, http, pubmed.build_query(terms), "pub_date", limit)
             counts = {"newest": _store(db, http, newest)}
@@ -62,7 +61,7 @@ def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, A
                 db, http, _new_pmids(db, http, strong, "relevance", limit))
             counts["trials"] = _new_trials(db, http, terms, limit)
             stats[item["name"]] = counts
-            _say(f"ingest: {item['name']}: " + ", ".join(
+            progress.report("ingested", f"{item['name']}: " + ", ".join(
                 f"{n} {search}" for search, n in counts.items()) + " new")
     return stats
 
@@ -86,14 +85,16 @@ def ingest_top(db: Surreal, want: int, days: int = RECENT_DAYS) -> dict[str, int
         new = [pmid for pmid in found if pmid not in stored]
         _say(f"ingest: {len(found):,} found, {len(new):,} not stored yet. "
              "Looking up how often each is cited")
-        last = [time.monotonic()]
+        lookups: list[Progress] = []
 
         def looked_up(done: int, total: int) -> None:
-            if done == total or time.monotonic() - last[0] >= 10:
-                last[0] = time.monotonic()
-                _say(f"ingest: citations for {done:,} of {total:,}")
+            if not lookups:
+                lookups.append(Progress("citations", total, noun="papers", foldable=False))
+            lookups[0].tick(done)
 
         rate = icite.rates(http, new, looked_up)
+        for bar in lookups:
+            bar.close()
         best = sorted(new, key=lambda pmid: -rate[pmid])[:want]
         created = 0
         with Progress("ingest", len(best)) as progress:
@@ -110,11 +111,12 @@ def add_mesh(db: Surreal) -> dict[str, int]:
     pmids = repo.pmids_without_mesh(db)
     _say(f"mesh: fetching terms for {len(pmids):,} studies that have none")
     updated = 0
-    with client() as http:
-        for study in pubmed.fetch(http, pmids):
+    with client() as http, Progress("mesh", len(pmids), foldable=False) as progress:
+        for seen, study in enumerate(pubmed.fetch(http, pmids), start=1):
             if study.get("mesh"):
                 repo.set_mesh(db, study["pmid"], study["mesh"])
                 updated += 1
+            progress.tick(seen)
     return {"without_mesh": len(pmids), "updated": updated}
 
 
@@ -260,7 +262,7 @@ def describe(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[
     stats = {"described": 0, "skipped": 0}
     terms = [row for table in ("intervention", "condition")
              for row in repo.missing_descriptions(db, table, limit)][:limit]
-    with Progress("describe", len(terms), details) as progress:
+    with Progress("describe", len(terms), details, noun="terms") as progress:
         for term, answer in _ask_all(terms, lambda t: llm.describe(t["name"], t.get("kind"))):
             try:
                 text = answer.result()
