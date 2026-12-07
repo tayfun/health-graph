@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from collections.abc import Callable
 
 import httpx
 
@@ -29,9 +30,12 @@ def citations(http: httpx.Client, pmids: list[str]) -> dict[str, int]:
     return counts
 
 
-def rates(http: httpx.Client, pmids: list[str]) -> dict[str, float]:
+def rates(http: httpx.Client, pmids: list[str],
+          progress: Callable[[int, int], None] | None = None) -> dict[str, float]:
     """Citations per year for each paper, which lets a paper from this year be
-    compared with one from three years ago. Papers iCite doesn't know get 0."""
+    compared with one from three years ago. Papers iCite doesn't know get 0.
+    progress is called after each request with how many of the papers that had
+    to be looked up are done, and how many there are."""
     path = raw_dir() / "icite" / "citations_per_year.json"
     fresh = path.exists() and time.time() - path.stat().st_mtime < CACHE_DAYS * 86400
     cache: dict[str, float] = json.loads(path.read_text()) if fresh else {}
@@ -43,6 +47,8 @@ def rates(http: httpx.Client, pmids: list[str]) -> dict[str, float]:
         cache |= dict.fromkeys(batch, 0.0)
         for row in response.json().get("data", []):
             cache[str(row["pmid"])] = row.get("citations_per_year") or 0.0
+        if progress:
+            progress(start + len(batch), len(missing))
     if missing:
         path.parent.mkdir(parents=True, exist_ok=True)
         if fresh:  # keep the file's age, so old entries still expire

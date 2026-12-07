@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import sys
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
@@ -28,6 +30,11 @@ RECENT_DAYS = 3 * 365
 POOL = 8
 
 
+def _say(text: str) -> None:
+    """A progress line, on stderr like the per-study lines of triage and extract."""
+    print(text, file=sys.stderr, flush=True)
+
+
 def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, Any]:
     """Fetch studies for each seed intervention that are not stored yet, up to limit
     from each of four searches:
@@ -45,6 +52,7 @@ def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, A
             if only and only.lower() not in item["name"].lower():
                 continue
             terms = item["search_terms"]
+            _say(f"ingest: searching for {item['name']}")
             strong = pubmed.build_query(terms, strong=True)
             newest = _new_pmids(db, http, pubmed.build_query(terms), "pub_date", limit)
             counts = {"newest": _store(db, http, newest)}
@@ -54,6 +62,8 @@ def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, A
                 db, http, _new_pmids(db, http, strong, "relevance", limit))
             counts["trials"] = _new_trials(db, http, terms, limit)
             stats[item["name"]] = counts
+            _say(f"ingest: {item['name']}: " + ", ".join(
+                f"{n} {search}" for search, n in counts.items()) + " new")
     return stats
 
 
@@ -68,22 +78,37 @@ def ingest_top(db: Surreal, want: int, days: int = RECENT_DAYS) -> dict[str, int
     the rates are kept on disk for later runs."""
     with client() as http:
         today = date.today()
+        _say(f"ingest: asking PubMed for strong studies from the last {days} days "
+             "(about a minute for three years)")
         found = list(dict.fromkeys(pubmed.search_dates(
             http, pubmed.STRONG_QUERY, today - timedelta(days=days), today)))
         stored = repo.stored_pmids(db)
         new = [pmid for pmid in found if pmid not in stored]
-        print(f"ingest: {len(found)} strong studies in the last {days} days, "
-              f"{len(new)} not stored; ranking by citations", flush=True)
-        rate = icite.rates(http, new)
+        _say(f"ingest: {len(found):,} found, {len(new):,} not stored yet. "
+             "Looking up how often each is cited")
+        last = [time.monotonic()]
+
+        def looked_up(done: int, total: int) -> None:
+            if done == total or time.monotonic() - last[0] >= 10:
+                last[0] = time.monotonic()
+                _say(f"ingest: citations for {done:,} of {total:,}")
+
+        rate = icite.rates(http, new, looked_up)
         best = sorted(new, key=lambda pmid: -rate[pmid])[:want]
-        return {"candidates": len(found), "not_stored": len(new),
-                "stored": _store(db, http, best)}
+        created = 0
+        with Progress("ingest", len(best)) as progress:
+            for study in pubmed.fetch(http, best):
+                created += repo.upsert_study(db, study)[1]
+                progress.report("stored", study["title"], study.get("abstract"),
+                                f"{rate[study['pmid']]:.0f} citations a year.")
+        return {"candidates": len(found), "not_stored": len(new), "stored": created}
 
 
 def add_mesh(db: Surreal) -> dict[str, int]:
     """Fetch MeSH terms for stored PubMed studies that have none: those stored
     before the terms were kept, and those too new to have been indexed then."""
     pmids = repo.pmids_without_mesh(db)
+    _say(f"mesh: fetching terms for {len(pmids):,} studies that have none")
     updated = 0
     with client() as http:
         for study in pubmed.fetch(http, pmids):

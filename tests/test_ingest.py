@@ -127,6 +127,9 @@ def test_citation_rates_are_cached(monkeypatch, tmp_path):
     assert icite.rates(None, ["1", "2"]) == {"1": 5.5, "2": 0.0}  # iCite doesn't know 2
     assert icite.rates(None, ["2", "1", "3"]) == {"2": 0.0, "1": 5.5, "3": 0.0}
     assert asked == ["1,2", "3"]
+    seen = []
+    icite.rates(None, ["4", "1"], lambda done, total: seen.append((done, total)))
+    assert seen == [(1, 1)]  # only 4 had to be looked up
 
 
 RESULTS = {"outcomeMeasuresModule": {"outcomeMeasures": [
@@ -269,8 +272,11 @@ def test_ingest_top_takes_the_most_cited_new_studies(db, monkeypatch):
 
     monkeypatch.setattr(steps.pubmed, "search_dates", search_dates)
     monkeypatch.setattr(steps.pubmed, "fetch", fetch)
-    monkeypatch.setattr(steps.icite, "rates",
-                        lambda http, pmids: {p: {"3": 9.0, "4": 20.0}.get(p, 0.0) for p in pmids})
+    def rates(http, pmids, progress=None):
+        progress(len(pmids), len(pmids))
+        return {p: {"3": 9.0, "4": 20.0}.get(p, 0.0) for p in pmids}
+
+    monkeypatch.setattr(steps.icite, "rates", rates)
     # 2 is stored already; of the rest, 4 and 3 are cited most.
     assert steps.ingest_top(db, 2, days=30) == {"candidates": 4, "not_stored": 3, "stored": 2}
     assert spans == [(steps.pubmed.STRONG_QUERY, 30)]
