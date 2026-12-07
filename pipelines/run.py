@@ -6,6 +6,8 @@ import argparse
 import json
 import time
 
+from surrealdb.errors import TransportError
+
 from db import repo
 from db.client import apply_schema, connect
 from ontology import seed
@@ -66,6 +68,7 @@ def run_all(db, args) -> None:
     unlimited = argparse.Namespace(**{**vars(args), "limit": EVERYTHING})
     started = time.monotonic()
     before = None
+    away = False
     done: list[tuple[str, float, dict[str, int]]] = []
     try:
         for step in PIPELINE:
@@ -82,10 +85,13 @@ def run_all(db, args) -> None:
                 done[len(done) - (runs > 1):] = [(step, seconds, totals)]
                 if not any(result.get(count) for count in REPEATED.get(step, ())):
                     break
+    except TransportError:
+        away = True  # the database is unreachable, so the summary can't count what it holds
+        raise
     finally:
         # Also after an error or Ctrl-C, for the runs that finished.
         if done:
-            after = repo.counts(db) if before is not None else None
+            after = repo.counts(db) if before is not None and not away else None
             print(summary(done, time.monotonic() - started, before, after), flush=True)
 
 

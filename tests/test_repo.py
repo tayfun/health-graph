@@ -66,6 +66,24 @@ def test_a_dropped_connection_is_retried_without_storing_twice(db, monkeypatch, 
         assert repo.counts(db)["claim"] == 2
 
 
+def test_retries_do_not_multiply_and_give_up(monkeypatch):
+    from surrealdb.errors import TransportTimeoutError
+
+    from db import client
+
+    waits = []
+    monkeypatch.setattr(client.time, "sleep", waits.append)
+    calls = []
+
+    def away():
+        calls.append(1)
+        raise TransportTimeoutError("not back within 30s")
+
+    with pytest.raises(TransportTimeoutError):
+        client.retry(lambda: client.retry(away))
+    assert waits == list(client.RETRY_WAITS) and len(calls) == len(waits) + 1
+
+
 def test_slug():
     assert repo.slug("Alzheimer's disease") == "alzheimers_disease"
     assert repo.slug("  BPC-157 ") == "bpc_157"

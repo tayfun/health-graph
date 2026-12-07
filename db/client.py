@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 from surrealdb import Surreal
-from surrealdb.errors import ConnectionUnavailableError
+from surrealdb.errors import ConnectionUnavailableError, TransportTimeoutError
 
 SCHEMA_PATH = Path(__file__).with_name("schema.surql")
 
@@ -18,27 +19,33 @@ DEFAULT_URL = "file://data/health-graph.db"
 DEFAULT_NAMESPACE = "health_graph"
 DEFAULT_DATABASE = "main"
 
-# How many times to run something again after the connection drops, and the wait
-# before the first; each later wait is twice the one before.
-RETRIES = 5
-RETRY_PAUSE = 2.0
+# After the connection drops, how long to wait before each new try. A hosted instance
+# that restarts is away for a few minutes, so the waits add up to about eight.
+RETRY_WAITS = (5, 10, 20, 40, 80, 120, 120, 120)
+_retrying = threading.local()
 
 
 def retry[T](run: Callable[[], T]) -> T:
-    """Run something again if a hosted database drops the connection under it. The
-    connection reopens itself on the next request, but the request that was under
-    way is lost and may or may not have been applied, so only use this for work
-    that is safe to do twice."""
-    for attempt in range(RETRIES + 1):
-        try:
-            return run()
-        except ConnectionUnavailableError as error:
-            if attempt == RETRIES:
-                raise
-            pause = RETRY_PAUSE * 2 ** attempt
-            print(f"database connection lost ({error}); trying again in {pause:.0f} s",
-                  file=sys.stderr, flush=True)
-            time.sleep(pause)
+    """Run something again if a hosted database drops the connection under it, or
+    is still away when the connection tries to reopen. The request that was under
+    way may or may not have been applied, so only use this for work that is safe
+    to do twice. Inside another retry it does nothing, and leaves the waiting to
+    the outer one."""
+    if getattr(_retrying, "active", False):
+        return run()
+    _retrying.active = True
+    try:
+        for wait in (*RETRY_WAITS, None):
+            try:
+                return run()
+            except (ConnectionUnavailableError, TransportTimeoutError) as error:
+                if wait is None:
+                    raise
+                print(f"database connection lost ({error}); trying again in {wait} s",
+                      file=sys.stderr, flush=True)
+                time.sleep(wait)
+    finally:
+        _retrying.active = False
     raise AssertionError("unreachable")
 
 
