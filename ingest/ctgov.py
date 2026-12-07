@@ -72,6 +72,11 @@ def parse(raw: dict[str, Any]) -> dict[str, Any] | None:
         if measures:
             parts.append("Primary outcomes: " + "; ".join(measures))
 
+    derived = raw.get("derivedSection", {})
+    mesh = [{"code": m["id"], "name": m["term"], "major": True}
+            for module in ("conditionBrowseModule", "interventionBrowseModule")
+            for m in derived.get(module, {}).get("meshes", []) if m.get("id") and m.get("term")]
+
     return {
         "title": " ".join(title.split()),
         "abstract": "\n".join(p.strip() for p in parts if p and p.strip()) or None,
@@ -83,6 +88,7 @@ def parse(raw: dict[str, Any]) -> dict[str, Any] | None:
         "sample_size": design.get("enrollmentInfo", {}).get("count"),
         "registry_status": status.get("overallStatus"),
         "has_results": bool(raw.get("hasResults")),
+        "mesh": mesh or None,
     }
 
 

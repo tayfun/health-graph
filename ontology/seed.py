@@ -25,6 +25,10 @@ def condition_names() -> list[str]:
     return sorted(set(names))
 
 
+def intervention_names() -> list[str]:
+    return sorted(item["name"] for item in load()["interventions"])
+
+
 def apply(db: Surreal) -> dict[str, int]:
     seeds = load()
     for item in seeds["interventions"]:

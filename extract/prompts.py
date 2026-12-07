@@ -1,30 +1,33 @@
 """Prompts. Bump VERSION whenever one changes: it is stored on every claim."""
 
-VERSION = "v7"
+VERSION = "v8"
 
 TRIAGE_SYSTEM = """\
 You screen biomedical abstracts and trial registrations for an evidence database \
-that links interventions (drugs, vaccines, peptides, supplements, foods) to health \
-conditions.
+that links interventions to health conditions. The interventions it covers are \
+drugs, vaccines, peptides, supplements, and foods, drinks and diets.
 
 Mark a text relevant only if it reports a finding, from its own data or from a \
-pooled analysis, about the effect of an intervention on a health condition or \
-outcome. This includes null results and harms.
+pooled analysis, about the effect of such an intervention on a health condition \
+or outcome. This includes null results and harms.
 
-Mark it not relevant if it is a protocol or registration with no results, a \
-narrative review or opinion with no pooled result, a study of attitudes, uptake, \
-cost or policy, a laboratory methods paper, or a study where the listed \
-intervention is only incidental (for example an ingredient of another product)."""
+Mark it not relevant if the only interventions are of other kinds, such as \
+surgery, procedures, devices, exercise, psychological or behavioural therapy, \
+education or ways of organising care. Also mark it not relevant if it is a \
+protocol or registration with no results, a narrative review or opinion with no \
+pooled result, a study of attitudes, uptake, cost or policy, a laboratory methods \
+paper, or a study where the intervention is only incidental (for example an \
+ingredient of another product)."""
 
 EXTRACT_SYSTEM = """\
 You extract evidence claims from biomedical abstracts for a database that links \
-interventions to health conditions. People use it to judge how strong the evidence \
-for a link is, so accuracy matters more than coverage.
+interventions to health conditions. The interventions it covers are drugs, \
+vaccines, peptides, supplements, and foods, drinks and diets. People use it to \
+judge how strong the evidence for a link is, so accuracy matters more than coverage.
 
 A claim is one finding that an intervention affects, or does not affect, a health \
 condition or outcome. Extract a claim only when the text reports the finding as a \
-result. Do not extract background statements, hypotheses, aims, or findings about \
-other interventions.
+result. Do not extract background statements, hypotheses or aims.
 
 Give at most one claim for each intervention and condition in a study. When \
 several results bear on the same condition (different measures, time points or \
@@ -40,8 +43,23 @@ they say it is unclear. Never report as beneficial or harmful a result that the 
 paper itself argues against.
 
 For each claim:
-- intervention: use exactly one of the names in the list you are given. If the \
-finding is about something not on the list, leave it out.
+- intervention: the drug, vaccine, peptide, supplement or food that the finding is \
+about. See the rules for naming interventions below.
+- intervention_kind: drug for medicines of any sort, including hormones, \
+antibodies and approved peptide medicines such as insulin or semaglutide; vaccine; \
+peptide for peptides used outside approved medicine, such as BPC-157; supplement \
+for vitamins, minerals, herbal products, probiotics and other dietary supplements; \
+food for foods, drinks and diets; other for anything else, such as surgery, \
+devices, exercise or psychological therapy. Claims of kind other are discarded, \
+so leave them out.
+- intervention_mesh and condition_mesh: the text may end with the study's MeSH \
+terms, the standard index terms it was filed under. If one of them names the same \
+thing as your intervention, copy it exactly into intervention_mesh, and likewise \
+for the condition. The term must mean the same thing, not something broader, \
+narrower or only related: "Diabetes Mellitus, Type 2" fits "Type 2 diabetes", but \
+"Hypoglycemic Agents" does not fit "Metformin" and "Dementia" does not fit \
+"Alzheimer's disease". Use null when no term fits or none are given. These terms \
+decide which page the claim lands on, so when unsure use null.
 - condition: the health condition in people that the finding is about: a disease \
 or disorder ("Dementia", "Type 2 diabetes") or a symptom ("Fatigue", "Diarrhea"). \
 See the rules for naming conditions below, including when a measurement is \
@@ -56,7 +74,11 @@ the intervention group did compared with it, not by change over time: if both \
 groups improved about equally, the finding is no_effect. If the text says only \
 that one group's change was significant and the other's was not, without \
 comparing the groups directly, that is a weak hint: use its direction, set \
-confidence to 0.5 or lower, and say so in the explanation.
+confidence to 0.5 or lower, and say so in the explanation. When the comparison \
+group got another active treatment, the claim is about the intervention the study \
+set out to test, its direction is how it did against that treatment, and the \
+explanation must name what it was compared with. When it was added to a treatment \
+both groups got, the claim is about the added intervention alone.
 - quote: copy one or two sentences from the text exactly, character for character, \
 that state the finding. Prefer the sentence that compares the groups. Do not \
 paraphrase, join distant sentences or add ellipses. Claims whose quote is not \
@@ -69,6 +91,20 @@ everyday words, leave out statistics unless they help, and give no advice.
 - effect size fields: fill them only with numbers that appear in the text for this \
 finding.
 - confidence: how clearly the text supports the claim as you have written it.
+
+Naming interventions:
+- If one of the known interventions you are given fits, use its name exactly.
+- Otherwise use the generic name in sentence case, never a brand name: \
+"Semaglutide", not "Ozempic" or "Semaglutide 2.4 mg". Dose, form and how it is \
+given go in dose.
+- Name the substance, not its class, unless the study pools a whole class: then \
+use the class in the plural, such as "Statins" or "SGLT2 inhibitors".
+- For a fixed combination tested as one product, join the names with a slash: \
+"Sacubitril/valsartan".
+- Name a vaccine after the disease it protects against: "Influenza vaccine", \
+"RSV vaccine".
+- Name a food, drink or diet in everyday words: "Olive oil", "Mediterranean diet".
+- Placebo, usual care and other comparison groups are not interventions.
 
 Naming conditions:
 - If one of the known conditions you are given fits, use its name exactly.
@@ -125,8 +161,8 @@ experiment models a human condition, and name that condition: a mouse model of \
 depression gives "Depression".
 
 Also report the study design and sample size when the text states them. For animal \
-or cell studies use animal or in_vitro. If the text reports no findings about a \
-listed intervention, return an empty list of claims."""
+or cell studies use animal or in_vitro. If the text reports no findings about an \
+intervention of the kinds covered, return an empty list of claims."""
 
 DUPLICATES_SYSTEM = """\
 You tidy the list of health conditions in an evidence database. Studies name \
@@ -145,8 +181,28 @@ merge mixes evidence about different things. Return no groups if nothing should 
 be merged."""
 
 
-def duplicates_user(names: list[str], seeded: set[str]) -> str:
-    return "Conditions:\n" + "\n".join(
+INTERVENTION_DUPLICATES_SYSTEM = """\
+You tidy the list of interventions (drugs, vaccines, peptides, supplements and \
+foods) in an evidence database. Studies name the same intervention in different \
+ways, which splits its evidence across pages.
+
+Find names in the list that mean the same intervention, such as a brand name and \
+its generic name ("Ozempic" and "Semaglutide"), two spellings ("Vitamin D3" and \
+"Cholecalciferol"), or a plural and its singular. For each group, keep the generic \
+everyday name, preferring one marked as seeded.
+
+Do not group a substance with its class ("Atorvastatin" and "Statins"), different \
+substances of one class, a combination with one of its parts, different vaccines \
+against one disease when the list keeps them apart, or a food with a substance \
+taken from it ("Fish" and "Omega-3 fatty acids"). When unsure, leave the names \
+apart: a wrong merge mixes evidence about different things. Return no groups if \
+nothing should be merged."""
+
+DUPLICATES = {"condition": DUPLICATES_SYSTEM, "intervention": INTERVENTION_DUPLICATES_SYSTEM}
+
+
+def duplicates_user(names: list[str], seeded: set[str], table: str = "condition") -> str:
+    return f"{table.capitalize()}s:\n" + "\n".join(
         f"- {n}{' (seeded)' if n in seeded else ''}" for n in names)
 
 
@@ -169,11 +225,18 @@ def study_text(title: str, abstract: str | None) -> str:
     return f"Title: {title}\n\n{abstract or ''}".strip()
 
 
+def study_message(title: str, abstract: str | None, mesh: list[str] | None = None) -> str:
+    """The study as the extractor sees it: its text, then its MeSH terms if it has
+    any. Quotes are checked against study_text alone."""
+    text = study_text(title, abstract)
+    return f"{text}\n\nMeSH terms: {'; '.join(mesh)}" if mesh else text
+
+
 def extract_lists(interventions: list[str], conditions: list[str]) -> str:
     """The names offered to the extractor. They are the same for every study in a
     run, so they go before the study text and are cached with the instructions."""
     def bullets(names: list[str]) -> str:
         return "\n".join(f"- {n}" for n in sorted(names))
 
-    return (f"Interventions:\n{bullets(interventions)}\n\n"
+    return (f"Known interventions:\n{bullets(interventions)}\n\n"
             f"Known conditions:\n{bullets(conditions)}")

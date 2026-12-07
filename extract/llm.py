@@ -51,20 +51,24 @@ class Claude:
         )
         return _parsed(response).description.strip()
 
-    def duplicates(self, names: list[str], seeded: set[str]) -> Duplicates:
-        """Groups of condition names that mean the same condition."""
+    def duplicates(self, names: list[str], seeded: set[str],
+                   table: str = "condition") -> Duplicates:
+        """Groups of condition (or intervention) names that mean the same thing."""
         response = self.client.messages.parse(
             model=self.extract_model,
             max_tokens=8000,
             output_config={"effort": "medium"},
-            system=prompts.DUPLICATES_SYSTEM,
-            messages=[{"role": "user", "content": prompts.duplicates_user(names, seeded)}],
+            system=prompts.DUPLICATES[table],
+            messages=[{"role": "user",
+                       "content": prompts.duplicates_user(names, seeded, table)}],
             output_format=Duplicates,
         )
         return _parsed(response)
 
     def extract(self, title: str, abstract: str | None, interventions: list[str],
-                conditions: list[str]) -> Extraction:
+                conditions: list[str], mesh: list[str] | None = None) -> Extraction:
+        """Claims from one study. interventions and conditions are the names known
+        already; mesh is the study's MeSH terms."""
         response = self.client.beta.messages.parse(
             model=self.extract_model,
             max_tokens=16000,
@@ -79,7 +83,7 @@ class Claude:
             messages=[{"role": "user", "content": [
                 {"type": "text", "text": prompts.extract_lists(interventions, conditions),
                  "cache_control": {"type": "ephemeral"}},
-                {"type": "text", "text": prompts.study_text(title, abstract)},
+                {"type": "text", "text": prompts.study_message(title, abstract, mesh)},
             ]}],
             output_format=Extraction,
         )

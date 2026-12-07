@@ -26,6 +26,8 @@ Health Graph shows what the evidence says and how strong it is. It does not make
 
 The first milestone is built end to end. It started with three seed interventions, the shingles vaccine, magnesium and creatine, and now also covers vitamin D, omega-3 fatty acids, melatonin, metformin, semaglutide, the peptide BPC-157 and coffee. Seeds live in `ontology/seeds.json`; to add an intervention, add it there with its search terms, then run `seed` and `ingest --only "<name>"`.
 
+The seeds are no longer the limit of what it covers. `ingest --top` brings in the most cited recent studies on any topic, and extraction records whatever drug, vaccine, peptide, supplement or food a study tested and whatever condition it tested it on, creating both as it meets them.
+
 - Ingestion from PubMed and ClinicalTrials.gov works and has loaded studies into the hosted database.
 - Triage, claim extraction, evidence scoring, the API and the search page are built and tested with a stand-in for the language model.
 - Triage and extraction have run with Claude over the hosted studies, which now have claims and links.
@@ -68,6 +70,20 @@ For each intervention, ingest adds up to `--limit` studies from each of four sea
 
 Each run reaches further back than the last, since stored studies are skipped. `--only` limits it to interventions whose name contains a word.
 
+To ingest without a list of interventions or diseases, ask for the most important recent studies on any topic:
+
+```bash
+uv run python -m pipelines.run ingest --top 500
+```
+
+This takes every PubMed meta-analysis, systematic review and randomised trial from the last three years (about 200,000; `--days` changes the span), ranks them by citations per year from iCite, and stores the top 500 that aren't stored yet. The next run takes the next 500. The first run looks up a citation rate for every candidate, which takes around ten minutes; the rates are kept in `data/raw/icite/` for two weeks. Triage then drops studies whose intervention is out of scope, such as surgery, devices, exercise or psychological therapy.
+
+Studies are stored with their MeSH terms, the standard index terms PubMed and ClinicalTrials.gov file them under. Papers get theirs some time after they appear, so `mesh` fetches the terms for stored studies that have none:
+
+```bash
+uv run python -m pipelines.run mesh
+```
+
 Triage, extraction and describe call the Claude API and need `ANTHROPIC_API_KEY` to be set.
 
 ```bash
@@ -86,7 +102,9 @@ uv run python -m pipelines.run extract --redo --limit 100
 
 Both print a line per study with its title and outcome. Each line has a fold mark (▸ folded, ▾ unfolded); press `d` while they run to unfold or fold each study's abstract and the model's reason, or pass `--details` to start unfolded.
 
-Seeded interventions and conditions come with plain-language descriptions. Extraction adds conditions under the names papers use, and `describe` asks the model to explain each new one in words a 10-year-old can follow, for the search page:
+Extraction creates the interventions and conditions it meets, under a generic name for an intervention ("Semaglutide", not "Ozempic") and the broadest accurate name for a condition. Where one of the study's MeSH terms means the same thing, the record takes that term's ID, and a later name with the same ID lands on the same record as a synonym. So MeSH is the standard that conditions and interventions are identified by; the `xrefs` field can hold ICD or other codes beside it. Claims about other kinds of intervention, and about comparison groups such as placebo, are dropped.
+
+Seeded interventions and conditions come with plain-language descriptions, and `describe` asks the model to explain each new one in words a 10-year-old can follow, for the search page:
 
 ```bash
 uv run python -m pipelines.run describe
@@ -96,13 +114,13 @@ uv run python -m pipelines.run describe
 uv run python -m pipelines.run aggregate
 ```
 
-Studies name the same condition in different ways, which splits its evidence. `duplicates` asks the model which conditions look like the same one and prints a `merge` command for each, changing nothing:
+Studies name the same condition or intervention in different ways, which splits its evidence, and MeSH terms only catch some of it. `duplicates` asks the model which conditions, and which interventions, look like the same one and prints a `merge` command for each, changing nothing:
 
 ```bash
 uv run python -m pipelines.run duplicates
 ```
 
-Run the ones you agree with. A merge moves the claims, keeps the old name as a synonym so later extractions land on the kept condition, and recomputes the links. Seeded conditions can't be merged away; to make a name a synonym of one, add it in `ontology/seeds.json` and run `seed`.
+Run the ones you agree with. A merge moves the claims, keeps the old name as a synonym so later extractions land on the kept one, and recomputes the links. It works for interventions too. Seeded ones can't be merged away; to make a name a synonym of one, add it in `ontology/seeds.json` and run `seed`.
 
 ```bash
 uv run python -m pipelines.run merge "Seizures" --into "Epilepsy"
@@ -137,7 +155,7 @@ The site is then at https://tayfun.github.io/health-graph/.
 
 ### Checking extraction quality
 
-`evals/extraction.json` lists 27 studies with the findings a careful reader would extract from each, including traps: expected vaccine reactions, farm-animal and plant studies, measurements that should become conditions, and results reported only within one group. The eval runs the extractor on them, applies the same checks as the pipeline, and reports recall, precision, direction accuracy and weak-hint accuracy, with what went wrong in each study. It reads studies from the database but writes nothing to it, and offers the model only the seeded condition names so results don't depend on earlier runs. Run it after changing the prompt or the model:
+`evals/extraction.json` lists 27 studies with the findings a careful reader would extract from each, including traps: expected vaccine reactions, farm-animal and plant studies, measurements that should become conditions, and results reported only within one group. The eval runs the extractor on them, applies the same checks as the pipeline, and reports recall, precision, direction accuracy and weak-hint accuracy, with what went wrong in each study. It reads studies from the database but writes nothing to it, offers the model only the seeded names, and scores only claims about the seeded interventions, so results don't depend on earlier runs. Run it after changing the prompt or the model:
 
 ```bash
 uv run --env-file .env python -m evals.extraction --runs 3

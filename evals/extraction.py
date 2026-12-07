@@ -3,8 +3,8 @@
     uv run --env-file .env python -m evals.extraction [--runs N] [--model M] [--only ID]
 
 Studies are read from the database by ID; nothing is written to it. The extractor is
-offered only the seeded condition names, so results do not depend on what earlier
-extractions left in the database. Each run's claims and scores are saved under
+offered only the seeded names, and only claims about the seeded interventions are
+scored, so results do not depend on what earlier extractions left in the database. Each run's claims and scores are saved under
 data/evals/ for comparing later.
 """
 
@@ -52,8 +52,12 @@ def kept_claims(extraction, text: str, interventions: Linker, conditions: Linker
     """The claims the pipeline would store, with conditions resolved to known names
     (so synonyms count), and the reasons for any it would drop."""
     got, dropped = [], []
+    seeded = {interventions.find(name) for name in seed.intervention_names()}
     for item in extraction.claims:
         reason = reject_reason(item, text, interventions)
+        if not reason and interventions.find(item.intervention) not in seeded:
+            # The expected findings cover the seeded interventions only.
+            reason = f"not scored, another intervention: {item.intervention}"
         if reason:
             dropped.append(reason)
             continue
@@ -70,7 +74,8 @@ def run_once(llm, cases, studies, tracked: list[str], interventions, conditions,
 
     def ask(case):
         study = studies[case_id(case)]
-        return llm.extract(study["title"], study.get("abstract"), tracked, known)
+        return llm.extract(study["title"], study.get("abstract"), tracked, known,
+                           [term["name"] for term in study.get("mesh") or []])
 
     results, raw = [], []
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -135,7 +140,7 @@ def main(argv: list[str] | None = None) -> None:
     llm = Claude(args.model)
     with connect() as db:
         studies = load_studies(db, cases)
-        tracked = [row["name"] for row in repo.list_terms(db, "intervention")]
+        tracked = seed.intervention_names()
         interventions = Linker(db, "intervention")
         conditions = Linker(db, "condition")
         names = {row["id"]: row["name"]

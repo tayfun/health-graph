@@ -113,6 +113,13 @@ DEFINE FIELD OVERWRITE is_retracted ON TABLE study TYPE bool DEFAULT false;
 DEFINE FIELD OVERWRITE registry_status ON TABLE study TYPE option<string>;
 -- For registered trials, whether results have been posted to the registry.
 DEFINE FIELD OVERWRITE has_results ON TABLE study TYPE option<bool>;
+-- MeSH terms the source indexed the study under, e.g.
+-- { code: 'D003924', name: 'Diabetes Mellitus, Type 2', major: true }. They tie the
+-- names papers use to standard IDs. NONE until the source has indexed the study.
+DEFINE FIELD OVERWRITE mesh ON TABLE study TYPE option<array<object>>;
+DEFINE FIELD OVERWRITE mesh[*].code ON TABLE study TYPE string;
+DEFINE FIELD OVERWRITE mesh[*].name ON TABLE study TYPE string;
+DEFINE FIELD OVERWRITE mesh[*].major ON TABLE study TYPE bool DEFAULT false;
 
 -- Pipeline state.
 DEFINE FIELD OVERWRITE triage ON TABLE study

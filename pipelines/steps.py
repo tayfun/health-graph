@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from datetime import date, timedelta
 from typing import Any
 
 from surrealdb import Surreal
@@ -54,6 +55,42 @@ def ingest(db: Surreal, limit: int = 50, only: str | None = None) -> dict[str, A
             counts["trials"] = _new_trials(db, http, terms, limit)
             stats[item["name"]] = counts
     return stats
+
+
+def ingest_top(db: Surreal, want: int, days: int = RECENT_DAYS) -> dict[str, int]:
+    """Store the want most important recent studies on any topic that are not stored
+    yet: PubMed meta-analyses, systematic reviews and randomised trials from the last
+    days days, ranked by citations per year (from iCite). No list of interventions
+    or diseases is involved; triage then decides which are in scope.
+
+    Each run takes the next most cited, past what earlier runs stored. A first run
+    looks up the citation rate of every candidate, which takes several minutes;
+    the rates are kept on disk for later runs."""
+    with client() as http:
+        today = date.today()
+        found = list(dict.fromkeys(pubmed.search_dates(
+            http, pubmed.STRONG_QUERY, today - timedelta(days=days), today)))
+        stored = repo.stored_pmids(db)
+        new = [pmid for pmid in found if pmid not in stored]
+        print(f"ingest: {len(found)} strong studies in the last {days} days, "
+              f"{len(new)} not stored; ranking by citations", flush=True)
+        rate = icite.rates(http, new)
+        best = sorted(new, key=lambda pmid: -rate[pmid])[:want]
+        return {"candidates": len(found), "not_stored": len(new),
+                "stored": _store(db, http, best)}
+
+
+def add_mesh(db: Surreal) -> dict[str, int]:
+    """Fetch MeSH terms for stored PubMed studies that have none: those stored
+    before the terms were kept, and those too new to have been indexed then."""
+    pmids = repo.pmids_without_mesh(db)
+    updated = 0
+    with client() as http:
+        for study in pubmed.fetch(http, pmids):
+            if study.get("mesh"):
+                repo.set_mesh(db, study["pmid"], study["mesh"])
+                updated += 1
+    return {"without_mesh": len(pmids), "updated": updated}
 
 
 def _store(db: Surreal, http, pmids: list[str]) -> int:
@@ -157,13 +194,15 @@ def extract(db: Surreal, llm, limit: int = 100, details: bool = False,
     With redo, also re-extract studies done by an older model or prompt version."""
     interventions = Linker(db, "intervention")
     conditions = Linker(db, "condition")
-    names = [row["name"] for row in repo.list_terms(db, "intervention")]
-    known = repo.known_conditions(db, seed.condition_names(), llm.extractor)
+    names = repo.known_terms(db, "intervention", seed.intervention_names(), llm.extractor)
+    known = repo.known_terms(db, "condition", seed.condition_names(), llm.extractor)
     stats = {"studies": 0, "claims": 0, "dropped": 0, "skipped": 0}
     studies = repo.studies_to_extract(db, limit, llm.extractor if redo else None)
     with Progress("extract", len(studies), details) as progress:
         for study, answer in _ask_all(
-                studies, lambda s: llm.extract(s["title"], s.get("abstract"), names, known)):
+                studies, lambda s: llm.extract(
+                    s["title"], s.get("abstract"), names, known,
+                    [term["name"] for term in s.get("mesh") or []])):
             try:
                 result = answer.result()
             except Declined as declined:
@@ -173,17 +212,17 @@ def extract(db: Surreal, llm, limit: int = 100, details: bool = False,
                 continue
             text = prompts.study_text(study["title"], study.get("abstract"))
             claims, dropped = validate.accept(
-                result, text, interventions, conditions, llm.extractor)
+                result, text, interventions, conditions, llm.extractor, study.get("mesh"))
             repo.replace_claims(db, study["id"], claims)
             repo.mark_extracted(db, study["id"], result.design, result.sample_size,
                                 llm.extractor)
             stats["studies"] += 1
             stats["claims"] += len(claims)
             stats["dropped"] += len(dropped)
-            found = sorted({c["condition"].id for c in claims})
+            found = sorted({f"{c['intervention'].id} > {c['condition'].id}" for c in claims})
             progress.report(f"{len(claims)} claims", study["title"], study.get("abstract"),
                             "; ".join(filter(None, [
-                                "Conditions: " + ", ".join(found) if found else None,
+                                "Findings: " + ", ".join(found) if found else None,
                                 "Dropped: " + "; ".join(dropped) if dropped else None])))
     return stats
 
@@ -191,7 +230,7 @@ def extract(db: Surreal, llm, limit: int = 100, details: bool = False,
 def describe(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[str, int]:
     """Write a plain-language description for interventions and conditions that lack one.
 
-    Seeded terms come with hand-written descriptions; this covers conditions that
+    Seeded terms come with hand-written descriptions; this covers the ones that
     extraction creates from the names used in papers."""
     stats = {"described": 0, "skipped": 0}
     terms = [row for table in ("intervention", "condition")
@@ -211,48 +250,57 @@ def describe(db: Surreal, llm, limit: int = 100, details: bool = False) -> dict[
     return stats
 
 
-def merge(db: Surreal, source: str, target: str) -> dict[str, Any]:
-    """Merge one condition into another, by name or synonym, then recompute links.
+_SEEDED = {"condition": seed.condition_names, "intervention": seed.intervention_names}
 
-    A seeded condition cannot be merged away, since seeding would bring it back:
-    add its name as a synonym in ontology/seeds.json instead."""
-    conditions = Linker(db, "condition")
-    found = {name: conditions.find(name) for name in (source, target)}
-    missing = [name for name, rid in found.items() if rid is None]
-    if missing:
-        raise SystemExit(f"No condition named {', '.join(missing)}.")
+
+def merge(db: Surreal, source: str, target: str) -> dict[str, Any]:
+    """Merge one condition into another, or one intervention into another, by name
+    or synonym, then recompute links.
+
+    A seeded one cannot be merged away, since seeding would bring it back: add its
+    name as a synonym in ontology/seeds.json instead."""
+    for table in ("condition", "intervention"):
+        linker = Linker(db, table)
+        found = {name: linker.find(name) for name in (source, target)}
+        if all(found.values()):
+            break
+    else:
+        raise SystemExit(f"No condition or intervention has both names: {source}, {target}.")
     if found[source] == found[target]:
-        raise SystemExit(f"{source} and {target} are already the same condition.")
-    seeded = {conditions.find(n) for n in seed.condition_names()}
-    if found[source] in seeded:
+        raise SystemExit(f"{source} and {target} are already the same {table}.")
+    if found[source] in {linker.find(name) for name in _SEEDED[table]()}:
         raise SystemExit(f"{source} is seeded: merge the other way, or edit "
                          "ontology/seeds.json.")
-    moved = repo.merge_condition(db, found[source], found[target])
+    moved = repo.merge_term(db, found[source], found[target])
     return {"claims_moved": moved, **aggregate(db)}
 
 
 def duplicates(db: Surreal, llm) -> list[dict[str, Any]]:
-    """Ask the model which conditions look like the same one, and print the merge
-    command for each. Nothing is changed: review them and run the ones you agree with."""
-    names = sorted(row["name"] for row in repo.list_terms(db, "condition"))
-    seeded = set(seed.condition_names())
-    conditions = Linker(db, "condition")
+    """Ask the model which conditions, and which interventions, look like the same
+    one, and print the merge command for each. Nothing is changed: review them and
+    run the ones you agree with."""
     suggestions = []
-    for group in llm.duplicates(names, seeded).groups:
-        if conditions.find(group.keep) is None:
-            continue
-        for name in group.merge:
-            if conditions.find(name) in (None, conditions.find(group.keep)):
+    for table in ("condition", "intervention"):
+        names = sorted(row["name"] for row in repo.list_terms(db, table))
+        linker = Linker(db, table)
+        for group in llm.duplicates(names, set(_SEEDED[table]()), table).groups:
+            if linker.find(group.keep) is None:
                 continue
-            suggestions.append({"merge": name, "into": group.keep, "reason": group.reason})
-            print(f'uv run python -m pipelines.run merge "{name}" --into "{group.keep}"'
-                  f"   # {group.reason}", flush=True)
+            for name in group.merge:
+                if linker.find(name) in (None, linker.find(group.keep)):
+                    continue
+                suggestions.append({"merge": name, "into": group.keep, "reason": group.reason})
+                print(f'uv run python -m pipelines.run merge "{name}" --into "{group.keep}"'
+                      f"   # {group.reason}", flush=True)
     return suggestions
 
 
 def aggregate(db: Surreal) -> dict[str, int]:
-    """Recompute every link from the current claims, and delete conditions that no
-    claim uses any more (re-extraction can leave some behind). Seeded ones stay."""
+    """Recompute every link from the current claims, and delete conditions and
+    interventions that no claim uses any more (re-extraction can leave some behind).
+    Seeded ones stay."""
     links = grade.compute_links(repo.claims_with_studies(db))
     return {"links": repo.replace_links(db, links),
-            "conditions_removed": repo.prune_conditions(db, seed.condition_names())}
+            "conditions_removed": repo.prune_terms(db, "condition", seed.condition_names()),
+            "interventions_removed": repo.prune_terms(
+                db, "intervention", seed.intervention_names())}

@@ -36,18 +36,29 @@ NOT_CONDITIONS = {
 }
 
 
+# Comparison groups, which are not interventions.
+NOT_INTERVENTIONS = {
+    normalise(name) for name in (
+        "placebo", "control", "control group", "usual care", "standard care",
+        "standard of care", "no treatment", "sham", "waiting list",
+    )
+}
+
+
 def accept(
     extraction: Extraction,
     text: str,
     interventions: Linker,
     conditions: Linker,
     extractor: str,
+    mesh: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Turn an extraction into claim records, and list why any claim was dropped.
 
     A claim is kept only if its quote appears verbatim in the study text, its
-    intervention is one we track and its condition is a health condition. Conditions
-    are created on demand.
+    intervention is a drug, vaccine, peptide, supplement or food, and its condition
+    is a health condition. Interventions and conditions are created on demand, and
+    tied to the study's MeSH terms (mesh) where the extractor named one.
     """
     claims, dropped = [], []
     for item in extraction.claims:
@@ -55,15 +66,18 @@ def accept(
         if reason:
             dropped.append(reason)
             continue
-        claims.append(_record(item, interventions.find(item.intervention), conditions,
-                              extractor))
+        claims.append(_record(item, interventions, conditions, extractor, mesh or []))
     return claims, dropped
 
 
 def reject_reason(item: ExtractedClaim, text: str, interventions: Linker) -> str | None:
     """Why a claim must be dropped, or None to keep it. Reads but never writes."""
-    if interventions.find(item.intervention) is None:
-        return f"unknown intervention: {item.intervention}"
+    if not item.intervention.strip():
+        return "empty intervention"
+    if normalise(item.intervention) in NOT_INTERVENTIONS:
+        return f"not an intervention: {item.intervention}"
+    if item.intervention_kind == "other" and interventions.find(item.intervention) is None:
+        return f"not a kind of intervention we cover: {item.intervention}"
     if not quote_in_text(item.quote, text):
         return f"quote not found in text: {item.quote[:60]}"
     if not item.condition.strip():
@@ -73,11 +87,20 @@ def reject_reason(item: ExtractedClaim, text: str, interventions: Linker) -> str
     return None
 
 
-def _record(item: ExtractedClaim, intervention, conditions: Linker, extractor: str) -> dict:
+def _heading(name: str | None, mesh: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The study's MeSH term with this name. A name the study doesn't have is ignored."""
+    key = (name or "").strip().lower()
+    return next((term for term in mesh if key and term["name"].lower() == key), None)
+
+
+def _record(item: ExtractedClaim, interventions: Linker, conditions: Linker,
+            extractor: str, mesh: list[dict[str, Any]]) -> dict:
     p_value = item.p_value if item.p_value is not None and 0 <= item.p_value <= 1 else None
     return {
-        "intervention": intervention,
-        "condition": conditions.find_or_create_condition(item.condition),
+        "intervention": interventions.find_or_create(
+            item.intervention, _heading(item.intervention_mesh, mesh), item.intervention_kind),
+        "condition": conditions.find_or_create(
+            item.condition, _heading(item.condition_mesh, mesh)),
         "relation": item.relation,
         "direction": item.direction,
         "quote": " ".join(item.quote.split()),

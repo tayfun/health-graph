@@ -99,7 +99,7 @@ One thin vertical slice, before adding more sources:
 | Schema (`db/schema.surql`) | Applied to the hosted instance |
 | Data-access layer (`db/`) | Built and tested |
 | PubMed and ClinicalTrials.gov ingesters (`ingest/`) | Built, tested and run against the live APIs |
-| Seeds and entity linking (`ontology/`) | Built and tested; 3 interventions and 18 conditions seeded |
+| Seeds and entity linking (`ontology/`) | Built and tested; 10 interventions and 27 conditions seeded, others created during extraction and linked by MeSH ID |
 | Triage and extraction (`extract/`) | Built and tested with a stand-in model; not yet run with a real model |
 | Evidence scoring (`scoring/`) | Built and tested |
 | API and search page (`api/`, `web/`) | Built and tested |
@@ -109,7 +109,9 @@ One thin vertical slice, before adding more sources:
 ### How the slice works
 
 - **Triage** uses a small model to decide whether a study reports an intervention–outcome finding. Registered trials with no posted results are skipped without a model call.
-- **Extraction** uses a stronger model with a structured output schema. A claim is stored only if its quote appears verbatim in the study text and its intervention is one we track. Conditions are created on demand and matched to existing ones by name and synonym.
+- **Ingestion** has two modes. One searches for each seeded intervention. The other needs no list: it takes the most cited recent meta-analyses, systematic reviews and randomised trials on any topic, so coverage follows the literature and not a fixed set of interventions or diseases.
+- **Extraction** uses a stronger model with a structured output schema. A claim is stored only if its quote appears verbatim in the study text and its intervention is a drug, vaccine, peptide, supplement or food. Interventions and conditions are both created on demand and matched to existing ones by name and synonym.
+- **Standard IDs** come from MeSH. Studies are stored with the MeSH terms they are indexed under, the extractor says which term (if any) means the same as each intervention and condition, and records that share a MeSH ID are one record. MeSH was chosen over ICD because PubMed supplies it for every indexed paper and it covers interventions as well as diseases; ICD codes can sit beside it in `xrefs`, but nothing fills them in yet.
 - **Scoring** grades each link by the best kind of evidence behind it: high, moderate, low, very low or preclinical. Preprints cannot lift a link into the top grades, disagreement between studies caps it, and retracted studies are ignored. This is a transparent heuristic, not a formal GRADE assessment.
 - **Emerging** means a link has recent studies, is not yet graded high, and is either new in the last three years or mostly recent.
 

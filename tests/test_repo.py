@@ -103,12 +103,14 @@ def test_claims_links_and_search(db):
     assert repo.search(db, "creatine") == {"intervention": [], "condition": []}
 
 
-def test_merge_condition(db):
+def test_merge_term(db):
     zoster, ad, study = _seed(db)
     alz = repo.upsert_condition(db, "Alzheimer dementia", ["AD dementia"],
                                 broader=["Dementia"], description="Old words.")
     repo.replace_claims(db, study, [_claim(zoster, alz, outcome="diagnosis")])
-    assert repo.merge_condition(db, alz, ad) == 1
+    with pytest.raises(ValueError):
+        repo.merge_term(db, alz, zoster)
+    assert repo.merge_term(db, alz, ad) == 1
     assert repo.get_record(db, alz) is None
     rows = repo.claims_for_pair(db, zoster, ad)
     assert len(rows) == 1 and rows[0]["outcome"] == "diagnosis"
@@ -123,4 +125,4 @@ def test_merge_condition(db):
     repo.upsert_condition(db, "Alzheimer's disease", ["Alzheimer disease"])
     assert "Alzheimer dementia" in repo.get_record(db, ad)["synonyms"]
     with pytest.raises(LookupError):
-        repo.merge_condition(db, alz, ad)
+        repo.merge_term(db, alz, ad)

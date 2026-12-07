@@ -37,16 +37,13 @@ def upsert_intervention(
     description: str | None = None,
 ) -> RecordID:
     rid = RecordID("intervention", slug(name))
-    data = _clean(
-        {
-            "name": name,
-            "kind": kind,
-            "synonyms": synonyms or [],
-            "xrefs": xrefs or [],
-            "description": description,
-        }
-    )
+    data = _clean({"name": name, "kind": kind, "xrefs": xrefs or None,
+                   "description": description})
+    # Synonyms are added to, never replaced, so names learned or merged in are kept
+    # on re-seeding.
     _one(db, "UPSERT $id MERGE $data", {"id": rid, "data": data})
+    _one(db, "UPDATE $id SET synonyms = array::union(synonyms, $s)",
+         {"id": rid, "s": synonyms or []})
     return rid
 
 
@@ -59,7 +56,7 @@ def upsert_condition(
     description: str | None = None,
 ) -> RecordID:
     rid = RecordID("condition", slug(name))
-    data = _clean({"name": name, "xrefs": xrefs or [], "description": description})
+    data = _clean({"name": name, "xrefs": xrefs or None, "description": description})
     # Synonyms are added to, never replaced, so names merged in are kept on re-seeding.
     _one(db, "UPSERT $id MERGE $data", {"id": rid, "data": data})
     _one(db, "UPDATE $id SET synonyms = array::union(synonyms, $s)",
@@ -79,70 +76,92 @@ def list_terms(db: Surreal, table: str) -> list[dict[str, Any]]:
     """Every intervention or condition with its synonyms, for entity linking."""
     if table not in ("intervention", "condition"):
         raise ValueError(table)
-    return _one(db, f"SELECT id, name, synonyms FROM {table}")
+    return _one(db, f"SELECT id, name, synonyms, xrefs FROM {table}")
 
 
-def known_conditions(db: Surreal, seeded: list[str], extractor: str) -> list[str]:
-    """Condition names to offer the extractor: the seeded ones, plus those used by
-    claims from the current extractor. Names from older prompts are left out so
-    their mistakes are not copied."""
+def add_names(db: Surreal, record: RecordID, synonyms: list[str],
+              xref: dict[str, str] | None = None) -> None:
+    """Add synonyms, and an identifier in an external vocabulary, to an
+    intervention or condition."""
+    _one(db, """UPDATE $id SET synonyms = array::union(synonyms, $s),
+                               xrefs = array::union(xrefs, $x)""",
+         {"id": record, "s": synonyms, "x": [xref] if xref else []})
+
+
+def _claim_edge(table: str) -> str:
+    """The graph step from an intervention or condition to its claims."""
+    if table not in ("intervention", "condition"):
+        raise ValueError(table)
+    return "->claim" if table == "intervention" else "<-claim"
+
+
+def known_terms(db: Surreal, table: str, seeded: list[str], extractor: str) -> list[str]:
+    """Intervention or condition names to offer the extractor: the seeded ones, plus
+    those used by claims from the current extractor. Names from older prompts are
+    left out so their mistakes are not copied."""
     return _one(
         db,
-        """SELECT VALUE name FROM condition
-           WHERE name INSIDE $seeded OR count(<-claim[WHERE extractor = $x]) > 0
-           ORDER BY name""",
+        f"""SELECT VALUE name FROM {table}
+            WHERE name INSIDE $seeded OR count({_claim_edge(table)}[WHERE extractor = $x]) > 0
+            ORDER BY name""",
         {"seeded": seeded, "x": extractor},
     )
 
 
-def prune_conditions(db: Surreal, keep: list[str]) -> int:
-    """Delete conditions that no claim uses, except those named in keep (the seeds).
-    Returns how many were deleted."""
+def prune_terms(db: Surreal, table: str, keep: list[str]) -> int:
+    """Delete interventions or conditions that no claim uses, except those named in
+    keep (the seeds). Returns how many were deleted."""
     return len(_one(
         db,
-        "DELETE condition WHERE count(<-claim) = 0 AND name NOTINSIDE $keep RETURN BEFORE",
+        f"""DELETE {table} WHERE count({_claim_edge(table)}) = 0 AND name NOTINSIDE $keep
+            RETURN BEFORE""",
         {"keep": keep},
     ))
 
 
-def merge_condition(db: Surreal, source: RecordID, target: RecordID) -> int:
-    """Move every claim and hierarchy edge from source to target, keep source's names
-    as synonyms of target, and delete source. Returns how many claims moved.
+def merge_term(db: Surreal, source: RecordID, target: RecordID) -> int:
+    """Merge one condition into another, or one intervention into another: move every
+    claim (and, for conditions, hierarchy edge) from source to target, keep source's
+    names as synonyms of target, and delete source. Returns how many claims moved.
 
     Edges cannot be re-pointed, so each is created again and the old one deleted;
     if interrupted, running it again finishes the job."""
-    if source == target:
-        raise ValueError("cannot merge a condition into itself")
+    table = source.table_name
+    if source == target or table != target.table_name:
+        raise ValueError(f"cannot merge {source} into {target}")
+    end = "in" if _claim_edge(table) == "->claim" else "out"
     old = _one(db, "SELECT * FROM ONLY $id", {"id": source})
     if old is None or _one(db, "SELECT VALUE id FROM ONLY $id", {"id": target}) is None:
-        raise LookupError(f"no such condition: {source if old is None else target}")
-    claims = _one(db, "SELECT * FROM claim WHERE out = $s", {"s": source})
+        raise LookupError(f"no such {table}: {source if old is None else target}")
+    claims = _one(db, f"SELECT * FROM claim WHERE {end} = $s", {"s": source})
     for claim in claims:
         data = {k: v for k, v in claim.items() if k not in ("id", "in", "out")}
-        _one(db, "RELATE $i->claim->$t CONTENT $data",
-             {"i": claim["in"], "t": target, "data": data})
+        _one(db, "RELATE $i->claim->$o CONTENT $data",
+             {"i": claim["in"], "o": claim["out"], end[0]: target, "data": data})
         _one(db, "DELETE $id", {"id": claim["id"]})
-    _one(
-        db,
-        """FOR $e IN (SELECT in, out FROM subtype_of WHERE in = $s OR out = $s) {
-               LET $child = IF $e.in = $s { $t } ELSE { $e.in };
-               LET $up = IF $e.out = $s { $t } ELSE { $e.out };
-               IF $child != $up {
-                   INSERT RELATION IGNORE INTO subtype_of { in: $child, out: $up };
+    if table == "condition":
+        _one(
+            db,
+            """FOR $e IN (SELECT in, out FROM subtype_of WHERE in = $s OR out = $s) {
+                   LET $child = IF $e.in = $s { $t } ELSE { $e.in };
+                   LET $up = IF $e.out = $s { $t } ELSE { $e.out };
+                   IF $child != $up {
+                       INSERT RELATION IGNORE INTO subtype_of { in: $child, out: $up };
+                   };
                };
-           };
-           DELETE subtype_of WHERE in = $s OR out = $s;""",
-        {"s": source, "t": target},
-    )
+               DELETE subtype_of WHERE in = $s OR out = $s;""",
+            {"s": source, "t": target},
+        )
     _one(
         db,
         """UPDATE $t SET
                synonyms = array::union(synonyms, array::concat([$name], $syn)),
-               description = description ?? $desc""",
+               xrefs = IF array::len(xrefs) = 0 { $xrefs } ELSE { xrefs },
+               description = description ?? $desc ?? NONE""",
         {"t": target, "name": old["name"], "syn": old.get("synonyms") or [],
-         "desc": old.get("description")},
+         "xrefs": old.get("xrefs") or [], "desc": old.get("description")},
     )
-    _one(db, "DELETE link WHERE condition = $s", {"s": source})
+    _one(db, f"DELETE link WHERE {table} = $s", {"s": source})
     _one(db, "DELETE $s", {"s": source})
     return len(claims)
 
@@ -193,6 +212,21 @@ def existing_ids(db: Surreal, field: str, values: list[str]) -> set[str]:
         raise ValueError(field)
     return set(_one(db, f"SELECT VALUE {field} FROM study WHERE {field} INSIDE $v",
                     {"v": values}))
+
+
+def stored_pmids(db: Surreal) -> set[str]:
+    """The PubMed ID of every stored study that has one."""
+    return set(_one(db, "SELECT VALUE pmid FROM study WHERE pmid != NONE"))
+
+
+def pmids_without_mesh(db: Surreal) -> list[str]:
+    """PubMed studies stored without MeSH terms: from before they were kept, or
+    too new to have been indexed when they were fetched."""
+    return _one(db, "SELECT VALUE pmid FROM study WHERE pmid != NONE AND mesh = NONE")
+
+
+def set_mesh(db: Surreal, pmid: str, mesh: list[dict[str, Any]]) -> None:
+    _one(db, "UPDATE study SET mesh = $m WHERE pmid = $p", {"p": pmid, "m": mesh})
 
 
 def upsert_study(db: Surreal, study: dict[str, Any]) -> tuple[RecordID, bool]:

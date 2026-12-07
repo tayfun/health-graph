@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -39,6 +39,26 @@ def build_query(terms: list[str], strong: bool = False) -> str:
     quoted = " OR ".join(f'"{t}"[tiab]' for t in terms)
     query = f"({quoted}) AND hasabstract"
     return f"{query} AND ({' OR '.join(STRONG)})" if strong else query
+
+
+# Strong studies on any topic, for ingesting without a list of interventions.
+STRONG_QUERY = f"({' OR '.join(STRONG)}) AND hasabstract"
+# The most results PubMed returns for one search.
+MAX_IDS = 9999
+
+
+def search_dates(http: httpx.Client, query: str, start: date, end: date) -> list[str]:
+    """Every PMID matching the query that was published from start to end. PubMed
+    returns at most 9,999 results for a search, so a span with more is split in two."""
+    params = {**TOOL, "db": "pubmed", "term": query, "retmax": MAX_IDS, "retmode": "json",
+              "datetype": "pdat", "mindate": f"{start:%Y/%m/%d}", "maxdate": f"{end:%Y/%m/%d}"}
+    result = get(http, f"{EUTILS}/esearch.fcgi", params).json()["esearchresult"]
+    time.sleep(PAUSE)
+    if int(result.get("count", 0)) > MAX_IDS and start < end:
+        middle = start + (end - start) // 2
+        return (search_dates(http, query, start, middle)
+                + search_dates(http, query, middle + timedelta(days=1), end))
+    return result["idlist"]
 
 
 def search(http: httpx.Client, query: str, limit: int, sort: str = "pub_date",
@@ -121,7 +141,25 @@ def _parse_article(article: ET.Element) -> dict[str, Any] | None:
         "design": design,
         "is_preprint": "Preprint" in types,
         "is_retracted": "Retracted Publication" in types,
+        "mesh": _mesh(citation),
     }
+
+
+def _mesh(citation: ET.Element) -> list[dict[str, Any]] | None:
+    """The article's MeSH headings and indexed substances, or None if it has none
+    yet. A heading is major when it, or one of its qualifiers, is a main topic."""
+    terms: dict[str, dict[str, Any]] = {}
+    for heading in citation.iterfind("MeshHeadingList/MeshHeading"):
+        name = heading.find("DescriptorName")
+        if name is not None and name.get("UI"):
+            terms[name.get("UI")] = {
+                "code": name.get("UI"), "name": _text(name),
+                "major": any(n.get("MajorTopicYN") == "Y" for n in heading)}
+    for name in citation.iterfind("ChemicalList/Chemical/NameOfSubstance"):
+        if name.get("UI"):
+            terms.setdefault(name.get("UI"),
+                             {"code": name.get("UI"), "name": _text(name), "major": False})
+    return list(terms.values()) or None
 
 
 def _published(article: ET.Element) -> datetime | None:

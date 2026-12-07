@@ -20,7 +20,9 @@ ABSTRACT = (
 
 def make_claim(**changes):
     base = {
-        "intervention": "Herpes zoster vaccine", "condition": "dementia", "relation": "prevention",
+        "intervention": "Herpes zoster vaccine", "intervention_kind": "vaccine",
+        "intervention_mesh": None, "condition": "dementia", "condition_mesh": None,
+        "relation": "prevention",
         "direction": "beneficial",
         "quote": "Receiving the zoster vaccine reduced the probability of a new dementia\n"
               "diagnosis over a follow-up period of seven years by 3.5 percentage points.",
@@ -44,12 +46,17 @@ class FakeLLM:
             raise Declined("refusal")
         return f"About {name}."
 
-    def extract(self, title, abstract, interventions, conditions):
+    def extract(self, title, abstract, interventions, conditions, mesh=None):
         assert "Creatine" in interventions
         assert "Dementia" in conditions and "Vascular dementia" in conditions
+        assert mesh in ([], ["Aspirin", "Dementia"])  # only one test's study has terms
         return Extraction(design="natural_experiment", sample_size=280000, claims=[
             make_claim(),
-            make_claim(intervention="Aspirin"),                       # not tracked
+            # Not seeded: created, and tied to the study's MeSH term if it has one.
+            make_claim(intervention="aspirin", intervention_kind="drug",
+                       intervention_mesh="Aspirin", condition_mesh="Dementia"),
+            make_claim(intervention="Knee surgery", intervention_kind="other"),  # out of scope
+            make_claim(intervention="Placebo", intervention_kind="drug"),  # a comparison group
             make_claim(quote="The vaccine prevents dementia in everyone."),  # invented
             make_claim(condition="Adverse Events"),                      # not a condition
             make_claim(condition="Injection-site pain"),                 # expected reaction
@@ -72,7 +79,9 @@ def test_quote_matching():
 
 def test_pipeline(db):
     seed.apply(db)
-    main, _ = repo.upsert_study(db, study("A natural experiment", pmid="1"))
+    main, _ = repo.upsert_study(db, study("A natural experiment", pmid="1", mesh=[
+        {"code": "D001241", "name": "Aspirin", "major": True},
+        {"code": "D003704", "name": "Dementia", "major": False}]))
     repo.upsert_study(db, study("A survey of attitudes", pmid="2"))
     repo.upsert_study(db, study("Please refuse", pmid="3"))
     repo.upsert_study(db, {"title": "Registered trial", "source": "ctgov", "nct_id": "NCT1",
@@ -83,7 +92,7 @@ def test_pipeline(db):
     assert steps.triage(db, llm) == {"relevant": 1, "irrelevant": 3, "skipped": 1}
     assert steps.triage(db, llm) == {"relevant": 0, "irrelevant": 0, "skipped": 1}
 
-    assert steps.extract(db, llm) == {"studies": 1, "claims": 2, "dropped": 4, "skipped": 0}
+    assert steps.extract(db, llm) == {"studies": 1, "claims": 3, "dropped": 5, "skipped": 0}
     assert steps.extract(db, llm) == {"studies": 0, "claims": 0, "dropped": 0, "skipped": 0}
 
     row = repo.get_record(db, main)
@@ -98,9 +107,17 @@ def test_pipeline(db):
     assert stored["explanation"].startswith("People just old enough")
     assert stored["study_title"] == "A natural experiment"
 
-    assert steps.aggregate(db) == {"links": 2, "conditions_removed": 0}
-    assert steps.aggregate(db) == {"links": 2, "conditions_removed": 0}
-    (link,) = repo.links_for(db, dementia)
+    aspirin = repo.get_record(db, Linker(db, "intervention").find("Aspirin"))
+    assert aspirin["kind"] == "drug" and aspirin["name"] == "Aspirin"
+    assert aspirin["xrefs"] == [{"system": "mesh", "code": "D001241"}]
+    assert len(repo.claims_for_pair(db, aspirin["id"], dementia)) == 1
+    # The seeded Dementia already has a MeSH code, which is left as it was.
+    assert len(repo.get_record(db, dementia)["xrefs"]) == 1
+
+    done = {"links": 3, "conditions_removed": 0, "interventions_removed": 0}
+    assert steps.aggregate(db) == done
+    assert steps.aggregate(db) == done
+    (link,) = repo.links_for(db, zoster)
     assert link["evidence_grade"] == "low" and link["direction"] == "beneficial"
     assert link["design_counts"] == {"natural_experiment": 1}
     # "High blood pressure" resolved to the seeded Hypertension record via its synonym.
@@ -146,9 +163,13 @@ def test_redo_and_prune(db):
     steps.extract(db, FakeLLM())
 
     # Only claims from the current extractor feed the known conditions.
-    assert "Dementia" in repo.known_conditions(db, seed.condition_names(), "fake/v1")
+    assert "Dementia" in repo.known_terms(db, "condition", seed.condition_names(), "fake/v1")
     unused = repo.upsert_condition(db, "Muscular Strength")
-    assert "Muscular Strength" not in repo.known_conditions(db, ["Dementia"], "fake/v0")
+    assert "Muscular Strength" not in repo.known_terms(db, "condition", ["Dementia"], "fake/v0")
+    assert repo.known_terms(db, "intervention", ["Creatine"], "fake/v0") == [
+        "Aspirin", "Creatine", "Herpes zoster vaccine"]
+    assert repo.known_terms(db, "intervention", ["Creatine"], "fake/v1") == ["Creatine"]
+    idle = repo.upsert_intervention(db, "Ibuprofen", "drug")
 
     # A newer prompt re-extracts only when asked.
     assert steps.extract(db, NewerFakeLLM())["studies"] == 0
@@ -157,8 +178,10 @@ def test_redo_and_prune(db):
     assert steps.extract(db, NewerFakeLLM(), redo=True)["studies"] == 0
 
     # Aggregation removes conditions no claim uses, but keeps the seeded ones.
-    assert steps.aggregate(db)["conditions_removed"] == 1
-    assert repo.get_record(db, unused) is None
+    assert steps.aggregate(db) == {"links": 3, "conditions_removed": 1,
+                                   "interventions_removed": 1}
+    assert repo.get_record(db, unused) is None and repo.get_record(db, idle) is None
+    assert len(repo.list_terms(db, "intervention")) == len(seed.intervention_names()) + 1
     assert repo.get_record(db, repo.upsert_condition(db, "Migraine")) is not None
     assert len(repo.list_terms(db, "condition")) == len(seed.condition_names())
 
@@ -178,7 +201,10 @@ def test_merge_and_duplicates(db):
         "confidence": 0.9, "extractor": "fake/v0"}])
 
     class Tidy:
-        def duplicates(self, names, seeded):
+        def duplicates(self, names, seeded, table):
+            if table == "intervention":
+                assert "Creatine" in names and "Creatine" in seeded
+                return Duplicates(groups=[])
             assert "Leg cramps" in names and "Dementia" in seeded
             return Duplicates(groups=[
                 DuplicateGroup(keep="Muscle cramps", merge=["Leg cramps", "No such name"],
@@ -198,12 +224,51 @@ def test_merge_and_duplicates(db):
     assert result["claims_moved"] == 1 and result["links"] == 1
     assert Linker(db, "condition").find("Leg cramps") == muscle
     assert [link["condition"] for link in repo.links_for(db, creatine)] == [muscle]
+
+    # Interventions merge the same way.
+    buffered = repo.upsert_intervention(db, "Buffered creatine", "supplement")
+    repo.replace_claims(db, study_id, [{
+        "intervention": buffered, "condition": muscle, "relation": "treatment",
+        "direction": "beneficial", "quote": "Creatine had no effect on blood pressure.",
+        "confidence": 0.9, "extractor": "fake/v0"}])
+    with pytest.raises(SystemExit, match="seeded"):
+        steps.merge(db, "Creatine", "Buffered creatine")
+    assert steps.merge(db, "buffered creatine", "Creatine")["claims_moved"] == 1
+    assert Linker(db, "intervention").find("Buffered creatine") == creatine
+    assert [link["condition"] for link in repo.links_for(db, creatine)] == [muscle]
     assert Linker(db, "condition").find("Seizures") == Linker(db, "condition").find("Epilepsy")
     assert normalise("Idiopathic inflammatory myopathies") == normalise(
         "idiopathic inflammatory myopathy")
     assert normalise("Diabetes mellitus") == "diabete mellitus"  # "us" is not a plural
     assert normalise("Osteoporosis") == "osteoporosis"
     linker = Linker(db, "condition")
-    assert repo.get_record(db, linker.find_or_create_condition("α-synucleinopathy"))["name"] == (
+    assert repo.get_record(db, linker.find_or_create("α-synucleinopathy"))["name"] == (
         "α-synucleinopathy")
-    assert repo.get_record(db, linker.find_or_create_condition("gout"))["name"] == "Gout"
+    assert repo.get_record(db, linker.find_or_create("gout"))["name"] == "Gout"
+
+
+def test_mesh_ties_names_together(db):
+    seed.apply(db)
+    drugs = Linker(db, "intervention")
+    mesh = {"code": "D000098860", "name": "Tirzepatide"}
+    tirzepatide = drugs.find_or_create("tirzepatide", mesh, "drug")
+    # Another name for the same MeSH term lands on the same record, as a synonym.
+    assert drugs.find_or_create("Mounjaro", mesh, "drug") == tirzepatide
+    assert Linker(db, "intervention").find("mounjaro") == tirzepatide
+    assert repo.get_record(db, tirzepatide)["synonyms"] == ["Mounjaro"]
+
+    conditions = Linker(db, "condition")
+    diabetes, dementia = conditions.find("Type 2 diabetes"), conditions.find("Dementia")
+    assert conditions.find_or_create(
+        "Adult-onset diabetes", {"code": "D003924", "name": "Diabetes Mellitus, Type 2"}
+    ) == diabetes
+    # A known name wins over the MeSH term, and keeps the code it has.
+    alzheimer = {"code": "D000544", "name": "Alzheimer Disease"}
+    assert conditions.find_or_create("dementia", alzheimer) == dementia
+    assert repo.get_record(db, dementia)["xrefs"] == [{"system": "mesh", "code": "D003704"}]
+    # A record without a code takes the first one it is seen with.
+    gout = conditions.find_or_create("Gout")
+    assert repo.get_record(db, gout)["xrefs"] == []
+    assert conditions.find_or_create("gout", {"code": "D006073", "name": "Gout"}) == gout
+    assert repo.get_record(db, gout)["xrefs"] == [{"system": "mesh", "code": "D006073"}]
+    assert Linker(db, "condition").find_or_create("Gouty arthritis", {"code": "D006073"}) == gout

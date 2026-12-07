@@ -12,6 +12,7 @@ Design = Literal[
 ]
 Relation = Literal["treatment", "prevention", "risk", "association"]
 Direction = Literal["beneficial", "harmful", "no_effect", "mixed"]
+Kind = Literal["drug", "vaccine", "peptide", "supplement", "food", "other"]
 
 
 class Triage(BaseModel):
@@ -23,11 +24,24 @@ class Triage(BaseModel):
 
 
 class ExtractedClaim(BaseModel):
-    intervention: str = Field(description="Exactly one of the listed intervention names.")
+    intervention: str = Field(
+        description="The drug, vaccine, peptide, supplement or food, in sentence case: "
+        "a known intervention's exact name if one fits, otherwise its generic name, "
+        "e.g. 'Semaglutide' or 'Influenza vaccine'."
+    )
+    intervention_kind: Kind
+    intervention_mesh: str | None = Field(
+        description="The study's MeSH term that names this same intervention, copied "
+        "exactly, or null if none does."
+    )
     condition: str = Field(
         description="The disease, symptom or measure of health, in sentence case: a "
         "known condition's exact name if one fits, otherwise the broadest accurate "
         "common name, e.g. 'Dementia' or 'Muscle strength'."
+    )
+    condition_mesh: str | None = Field(
+        description="The study's MeSH term that names this same condition, copied "
+        "exactly, or null if none does."
     )
     relation: Relation
     direction: Direction = Field(
@@ -70,7 +84,7 @@ class Description(BaseModel):
 
 class DuplicateGroup(BaseModel):
     keep: str = Field(description="The name to keep, exactly as listed.")
-    merge: list[str] = Field(description="Listed names that mean the same condition as keep.")
+    merge: list[str] = Field(description="Listed names that mean the same thing as keep.")
     reason: str = Field(description="One short sentence.")
 
 

@@ -32,27 +32,53 @@ class Linker:
         self.db = db
         self.table = table
         self.index: dict[str, RecordID] = {}
+        # MeSH code to record, and the records that have a MeSH code.
+        self.by_mesh: dict[str, RecordID] = {}
+        self.coded: set[RecordID] = set()
         for row in repo.list_terms(db, table):
             self._add(row)
 
     def _add(self, row: dict[str, Any]) -> None:
         for term in [row["name"], *row.get("synonyms", [])]:
             self.index.setdefault(normalise(term), row["id"])
+        for xref in row.get("xrefs") or []:
+            if xref.get("system") == "mesh":
+                self.by_mesh.setdefault(xref["code"], row["id"])
+                self.coded.add(row["id"])
 
     def find(self, name: str) -> RecordID | None:
         return self.index.get(normalise(name))
 
-    def find_or_create_condition(self, name: str) -> RecordID:
-        """Conditions are open-ended: unknown ones are created from the extracted name."""
-        if self.table != "condition":
-            raise ValueError("only conditions are created on demand")
+    def find_or_create(self, name: str, mesh: dict[str, Any] | None = None,
+                       kind: str | None = None) -> RecordID:
+        """The record for a name from a paper, created if it is new. mesh is the MeSH
+        term ({code, name}) the paper is indexed under for the same thing, if any,
+        and kind is needed to create an intervention.
+
+        A known name wins. An unknown name whose MeSH code a record already has is
+        that record under another name, and becomes its synonym: this is how
+        "Ozempic" and "Semaglutide" end up on one page. A record without a MeSH
+        code takes the first one it is seen with."""
+        code = mesh["code"] if mesh else None
+        xref = {"system": "mesh", "code": code} if code else None
         found = self.find(name)
-        if found:
-            return found
-        display = name.strip()
-        # Sentence case, but leave a leading symbol such as the Greek α alone.
-        if display[:1].isascii() and display[:1].islower():
-            display = display[0].upper() + display[1:]
-        rid = repo.upsert_condition(self.db, display)
-        self.index[normalise(name)] = rid
-        return rid
+        if found is None and code in self.by_mesh:
+            found = self.by_mesh[code]
+            repo.add_names(self.db, found, [name.strip()])
+        elif found is None:
+            display = name.strip()
+            # Sentence case, but leave a leading symbol such as the Greek α alone.
+            if display[:1].isascii() and display[:1].islower():
+                display = display[0].upper() + display[1:]
+            xrefs = [xref] if xref else None
+            if self.table == "condition":
+                found = repo.upsert_condition(self.db, display, xrefs=xrefs)
+            else:
+                found = repo.upsert_intervention(self.db, display, kind, xrefs=xrefs)
+        elif code and found not in self.coded and code not in self.by_mesh:
+            repo.add_names(self.db, found, [], xref)
+        self.index.setdefault(normalise(name), found)
+        if code and found not in self.coded and code not in self.by_mesh:
+            self.by_mesh[code] = found
+            self.coded.add(found)
+        return found

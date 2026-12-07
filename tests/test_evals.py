@@ -84,13 +84,14 @@ def test_kept_claims_match_the_pipeline(db):
                    quote="Creatine had no effect on blood pressure.", direction="no_effect"),
         make_claim(condition="Adverse Events"),
         make_claim(quote="Invented text that is not in the abstract."),
+        make_claim(intervention="Aspirin", intervention_kind="drug"),  # not seeded: not scored
         make_claim(intervention="Creatine", condition="Brand new condition",
                    quote="Creatine had no effect on blood pressure."),
     ])
     kept, dropped = kept_claims(extraction, ABSTRACT, interventions, conditions, names)
     assert [(g.intervention, g.condition) for g in kept] == [
         ("Creatine", "Hypertension"), ("Creatine", "Brand new condition")]
-    assert len(dropped) == 2
+    assert len(dropped) == 3
     assert not any(r["name"] == "Brand new condition"
                    for r in repo.list_terms(db, "condition"))
 

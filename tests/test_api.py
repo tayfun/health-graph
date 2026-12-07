@@ -16,7 +16,7 @@ def test_api(db):
 
     app.state.db = db
     with TestClient(app) as client:
-        assert client.get("/api/stats").json()["link"] == 2
+        assert client.get("/api/stats").json()["link"] == 3  # with the unseeded aspirin
         assert "Health Graph" in client.get("/").text
 
         found = client.get("/api/search", params={"q": "shingles"}).json()
@@ -43,7 +43,8 @@ def test_api(db):
 
         dementia = client.get("/api/condition/dementia").json()
         assert dementia["name"] == "Dementia"
-        assert dementia["links"][0]["intervention_name"] == "Herpes zoster vaccine"
+        assert {link["intervention_name"] for link in dementia["links"]} == {
+            "Herpes zoster vaccine", "Aspirin"}
         assert client.get("/api/condition/nope").status_code == 404
         assert client.get("/api/study/x").status_code == 404
 
@@ -59,7 +60,8 @@ def test_api(db):
         assert listed["title"] == "A natural experiment"
         assert listed["design"] == "natural_experiment"
         assert {(f["intervention_name"], f["condition"]) for f in listed["findings"]} == {
-            ("Herpes zoster vaccine", "dementia"), ("Creatine", "hypertension")}
+            ("Herpes zoster vaccine", "dementia"), ("Aspirin", "dementia"),
+            ("Creatine", "hypertension")}
         # Filters apply before paging; a page past the end is empty.
         assert client.get("/api/studies", params={"q": "NATURAL"}).json()["total"] == 1
         assert client.get("/api/studies", params={"q": "trial"}).json()["total"] == 0
@@ -69,7 +71,7 @@ def test_api(db):
 
         counts = client.get("/api/counts").json()
         assert counts["studies"] == 1
-        assert counts["condition"]["dementia"] == {"findings": 1, "studies": 1}
+        assert counts["condition"]["dementia"] == {"findings": 2, "studies": 1}
         assert counts["intervention"]["creatine"] == {"findings": 1, "studies": 1}
 
 
