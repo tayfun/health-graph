@@ -77,10 +77,11 @@ def ingest_top(db: Surreal, want: int, days: int = RECENT_DAYS) -> dict[str, int
     the rates are kept on disk for later runs."""
     with client() as http:
         today = date.today()
-        _say(f"ingest: asking PubMed for strong studies from the last {days} days "
-             "(about a minute for three years)")
-        found = list(dict.fromkeys(pubmed.search_dates(
-            http, pubmed.STRONG_QUERY, today - timedelta(days=days), today)))
+        _say(f"ingest: asking PubMed for strong studies from the last {days} days")
+        with Progress("search", days + 1, noun="days", foldable=False) as searched:
+            found = list(dict.fromkeys(pubmed.search_dates(
+                http, pubmed.STRONG_QUERY, today - timedelta(days=days), today,
+                lambda span: searched.tick(searched.done + span))))
         stored = repo.stored_pmids(db)
         new = [pmid for pmid in found if pmid not in stored]
         _say(f"ingest: {len(found):,} found, {len(new):,} not stored yet. "

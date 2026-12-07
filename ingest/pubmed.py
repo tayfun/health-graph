@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -47,17 +47,22 @@ STRONG_QUERY = f"({' OR '.join(STRONG)}) AND hasabstract"
 MAX_IDS = 9999
 
 
-def search_dates(http: httpx.Client, query: str, start: date, end: date) -> list[str]:
+def search_dates(http: httpx.Client, query: str, start: date, end: date,
+                 progress: Callable[[int], None] | None = None) -> list[str]:
     """Every PMID matching the query that was published from start to end. PubMed
-    returns at most 9,999 results for a search, so a span with more is split in two."""
+    returns at most 9,999 results for a search, so a span with more is split in two.
+    A paper with two publication dates can come back twice. progress is called with
+    the number of days each finished span covers."""
     params = {**TOOL, "db": "pubmed", "term": query, "retmax": MAX_IDS, "retmode": "json",
               "datetype": "pdat", "mindate": f"{start:%Y/%m/%d}", "maxdate": f"{end:%Y/%m/%d}"}
     result = get(http, f"{EUTILS}/esearch.fcgi", params).json()["esearchresult"]
     time.sleep(PAUSE)
     if int(result.get("count", 0)) > MAX_IDS and start < end:
         middle = start + (end - start) // 2
-        return (search_dates(http, query, start, middle)
-                + search_dates(http, query, middle + timedelta(days=1), end))
+        return (search_dates(http, query, start, middle, progress)
+                + search_dates(http, query, middle + timedelta(days=1), end, progress))
+    if progress:
+        progress((end - start).days + 1)
     return result["idlist"]
 
 

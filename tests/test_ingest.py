@@ -104,8 +104,10 @@ def test_search_dates_splits_long_spans(monkeypatch):
 
     monkeypatch.setattr(pubmed, "get", get)
     monkeypatch.setattr(pubmed, "PAUSE", 0)
-    assert pubmed.search_dates(None, "q", date(2025, 1, 1), date(2025, 1, 4)) == [
+    spans = []
+    assert pubmed.search_dates(None, "q", date(2025, 1, 1), date(2025, 1, 4), spans.append) == [
         "2025/01/01", "2025/01/03"]
+    assert spans == [2, 2]  # days covered by each half
 
 
 def test_citation_rates_are_cached(monkeypatch, tmp_path):
@@ -262,7 +264,8 @@ def test_ingest_top_takes_the_most_cited_new_studies(db, monkeypatch):
     repo.upsert_study(db, {"title": "No terms yet", "source": "pubmed", "pmid": "9"})
     spans = []
 
-    def search_dates(http, query, start, end):
+    def search_dates(http, query, start, end, progress=None):
+        progress((end - start).days + 1)
         spans.append((query, (end - start).days))
         return ["1", "2", "3", "4", "3"]
 
