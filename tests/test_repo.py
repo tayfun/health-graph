@@ -29,6 +29,43 @@ def _claim(zoster, ad, **extra):
     }
 
 
+class _Dropping:
+    """A connection that drops under the nth statement it is given, after running it
+    or before, and works again afterwards."""
+
+    def __init__(self, db, nth, applied):
+        self.db, self.left, self.applied = db, nth, applied
+
+    def query(self, sql, params=None):
+        self.left -= 1
+        if self.left:
+            return self.db.query(sql, params)
+        from types import SimpleNamespace
+
+        from surrealdb.errors import ConnectionUnavailableError
+
+        def execute():
+            if self.applied:
+                self.db.query(sql, params).execute()
+            raise ConnectionUnavailableError("WebSocket connection closed")
+        return SimpleNamespace(execute=execute)
+
+
+@pytest.mark.parametrize("applied", [False, True])
+def test_a_dropped_connection_is_retried_without_storing_twice(db, monkeypatch, applied):
+    monkeypatch.setattr("db.client.time.sleep", lambda seconds: None)
+    zoster, ad, study = _seed(db)
+    paper = {"title": "Another", "source": "pubmed", "pmid": "2"}
+    for nth in (1, 2):  # the search for the study, then the statement that creates it
+        dropping = _Dropping(db, nth, applied)
+        assert repo.upsert_study(dropping, {**paper, "pmid": str(nth + 1)})[1]
+    assert repo.counts(db)["study"] == 3
+    for nth in (1, 2, 3):  # the delete, and each of the two claims
+        claims = [_claim(zoster, ad), _claim(zoster, ad, relation="treatment")]
+        assert repo.replace_claims(_Dropping(db, nth, applied), study, claims) == 2
+        assert repo.counts(db)["claim"] == 2
+
+
 def test_slug():
     assert repo.slug("Alzheimer's disease") == "alzheimers_disease"
     assert repo.slug("  BPC-157 ") == "bpc_157"

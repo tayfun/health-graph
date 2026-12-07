@@ -3,17 +3,43 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+import sys
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 from surrealdb import Surreal
+from surrealdb.errors import ConnectionUnavailableError
 
 SCHEMA_PATH = Path(__file__).with_name("schema.surql")
 
 DEFAULT_URL = "file://data/health-graph.db"
 DEFAULT_NAMESPACE = "health_graph"
 DEFAULT_DATABASE = "main"
+
+# How many times to run something again after the connection drops, and the wait
+# before the first; each later wait is twice the one before.
+RETRIES = 5
+RETRY_PAUSE = 2.0
+
+
+def retry[T](run: Callable[[], T]) -> T:
+    """Run something again if a hosted database drops the connection under it. The
+    connection reopens itself on the next request, but the request that was under
+    way is lost and may or may not have been applied, so only use this for work
+    that is safe to do twice."""
+    for attempt in range(RETRIES + 1):
+        try:
+            return run()
+        except ConnectionUnavailableError as error:
+            if attempt == RETRIES:
+                raise
+            pause = RETRY_PAUSE * 2 ** attempt
+            print(f"database connection lost ({error}); trying again in {pause:.0f} s",
+                  file=sys.stderr, flush=True)
+            time.sleep(pause)
+    raise AssertionError("unreachable")
 
 
 @contextmanager
@@ -51,4 +77,4 @@ def connect(url: str | None = None) -> Iterator[Surreal]:
 
 def apply_schema(db: Surreal) -> int:
     """Apply db/schema.surql. Safe to re-run. Returns the statement count."""
-    return len(db.query(SCHEMA_PATH.read_text()).execute())
+    return len(retry(lambda: db.query(SCHEMA_PATH.read_text()).execute()))

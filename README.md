@@ -47,7 +47,7 @@ uv sync
 uv run pytest
 ```
 
-By default the pipeline uses an embedded SurrealDB file at `data/health-graph.db`, so no database server is needed. Each step is safe to re-run.
+By default the pipeline uses an embedded SurrealDB file at `data/health-graph.db`, so no database server is needed. Each step is safe to re-run. If a hosted database drops the connection mid-run, the statement that was under way is tried again, up to five times with growing waits, before the run fails.
 
 One command runs every step in order: schema, seed, ingest, mesh, triage, extract, describe and aggregate.
 

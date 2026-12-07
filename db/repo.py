@@ -8,6 +8,8 @@ from typing import Any
 
 from surrealdb import RecordID, Surreal
 
+from db.client import retry
+
 
 def slug(text: str) -> str:
     """Stable record-ID key for a name: 'Alzheimer's disease' -> 'alzheimers_disease'."""
@@ -22,7 +24,13 @@ def _clean(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _one(db: Surreal, sql: str, params: dict[str, Any] | None = None) -> Any:
-    return db.query(sql, params or {}).execute()[0]
+    """Run one statement and return its result. If the connection drops, it is run
+    again, unless it adds a record: a CREATE or RELATE that was applied before the
+    drop would add a second one, so their callers repeat the whole operation."""
+    def run() -> Any:
+        return db.query(sql, params or {}).execute()[0]
+
+    return run() if sql.lstrip().startswith(("CREATE", "RELATE")) else retry(run)
 
 
 # -- interventions and conditions -------------------------------------------
@@ -236,10 +244,20 @@ def upsert_study(db: Surreal, study: dict[str, Any]) -> tuple[RecordID, bool]:
     fields the existing record lacks, so pipeline state is preserved.
     """
     data = _clean(study)
-    existing = find_study(db, **{k: data.get(k) for k in _STUDY_KEYS})
-    if existing is None:
-        row = _one(db, "CREATE study CONTENT $data", {"data": data})[0]
-        return row["id"], True
+    created = False
+
+    def find_or_create() -> RecordID:
+        # Run again after a dropped connection, this finds the study if it was stored.
+        nonlocal created
+        existing = find_study(db, **{k: data.get(k) for k in _STUDY_KEYS})
+        if existing is None:
+            created = True
+            return _one(db, "CREATE study CONTENT $data", {"data": data})[0]["id"]
+        return existing
+
+    existing = retry(find_or_create)
+    if created:
+        return existing, True
     current = _one(db, "SELECT * FROM ONLY $id", {"id": existing})
     missing = {k: v for k, v in data.items() if current.get(k) is None}
     if missing:
@@ -290,16 +308,20 @@ def mark_extracted(db: Surreal, study_id: RecordID, design: str | None = None,
 
 
 def replace_claims(db: Surreal, study_id: RecordID, claims: list[dict[str, Any]]) -> int:
-    """Replace every claim from one study, so extraction can be re-run."""
-    _one(db, "DELETE claim WHERE study = $s", {"s": study_id})
-    for claim in claims:
-        data = _clean({**claim, "study": study_id})
-        source, target = data.pop("intervention"), data.pop("condition")
-        _one(
-            db,
-            "RELATE $source->claim->$target CONTENT $data",
-            {"source": source, "target": target, "data": data},
-        )
+    """Replace every claim from one study, so extraction can be re-run, and so it
+    can start again from the delete if the connection drops part way."""
+    def replace() -> None:
+        _one(db, "DELETE claim WHERE study = $s", {"s": study_id})
+        for claim in claims:
+            data = _clean({**claim, "study": study_id})
+            source, target = data.pop("intervention"), data.pop("condition")
+            _one(
+                db,
+                "RELATE $source->claim->$target CONTENT $data",
+                {"source": source, "target": target, "data": data},
+            )
+
+    retry(replace)
     return len(claims)
 
 
