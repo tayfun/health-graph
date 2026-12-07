@@ -64,7 +64,31 @@ In a terminal every step shows a status bar on the last line, with the share don
 extract ━━━━━━──────────────────  25%  125 of 500 studies  about 3 min left
 ```
 
-Ingest shows one bar for the citation lookups and another for storing the studies. When the output is not a terminal there is no bar, only the lines. That includes any backlog from earlier runs, and with `--redo` every study extracted by an older prompt, so check `stats` first if model cost matters. The steps are described one by one below.
+Ingest shows a bar for the PubMed search, one for the citation lookups and another for storing the studies. When the output is not a terminal there is no bar, only the lines.
+
+It ends with a summary: how long each step took and what it got done, the total time, and what the database now holds with how much this run added. The summary is also printed for the steps that finished when a run fails or is stopped with Ctrl-C.
+
+```
+Summary
+  schema            4 s  95 statements applied
+  seed              5 s  10 interventions and 27 conditions seeded
+  ingest     3 min 41 s  500 studies stored, the most cited of 195,210 new among 198,842 found
+  mesh             12 s  38 of 61 studies without MeSH terms got them
+  triage     2 min 08 s  412 relevant, 88 irrelevant, 0 skipped
+  extract   24 min 30 s  861 claims from 412 studies, 37 claims dropped, 0 studies skipped
+  describe   1 min 15 s  143 terms described, 0 skipped
+  aggregate         9 s  1,204 links, 2 unused conditions and 0 unused interventions removed
+  total     32 min 04 s
+
+Database
+  interventions       214  +122
+  conditions          391  +92
+  studies           4,132  +500
+  claims            3,273  +861
+  links             1,204  +473
+```
+
+The numbers above are an example. Triage, extract and describe cover any backlog from earlier runs, and with `--redo` every study extracted by an older prompt, so check `stats` first if model cost matters. The steps are described one by one below.
 
 ```bash
 uv run python -m pipelines.run schema

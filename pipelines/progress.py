@@ -35,6 +35,16 @@ def _duration(seconds: float) -> str:
     return f"{seconds / 3600:.1f} h"
 
 
+def took(seconds: float) -> str:
+    """An exact time taken, for a summary: 42 s, 3 min 05 s, 1 h 12 min."""
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    if seconds < 3600:
+        return f"{seconds // 60} min {seconds % 60:02d} s"
+    return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
+
+
 def bar_text(step: str, done: int, total: int, noun: str, elapsed: float,
              columns: int = 80, cells: str = "━─") -> str:
     """The status bar: how far a step is, and roughly how long is left."""

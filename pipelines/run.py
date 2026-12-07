@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 
 from db import repo
 from db.client import apply_schema, connect
 from ontology import seed
 from pipelines import steps
+from pipelines.progress import took
 
 STEPS = ("schema", "seed", "ingest", "triage", "extract", "describe", "aggregate", "stats",
          "all", "duplicates", "merge", "export", "mesh")
@@ -62,12 +64,88 @@ def run_all(db, args) -> None:
     most cited recent studies), then triage, extract, describe and aggregate
     everything that is waiting."""
     unlimited = argparse.Namespace(**{**vars(args), "limit": EVERYTHING})
-    for step in PIPELINE:
-        while True:
-            result = _run(db, step, unlimited if step in REPEATED else args)
-            print(f"{step}: {json.dumps(result, default=str)}", flush=True)
-            if not any(result.get(count) for count in REPEATED.get(step, ())):
-                break
+    started = time.monotonic()
+    before = None
+    done: list[tuple[str, float, dict[str, int]]] = []
+    try:
+        for step in PIPELINE:
+            if before is None and step != "schema":  # the tables exist from here on
+                before = repo.counts(db)
+            seconds, totals, runs = 0.0, {}, 0
+            while True:
+                step_started = time.monotonic()
+                result = _run(db, step, unlimited if step in REPEATED else args)
+                print(f"{step}: {json.dumps(result, default=str)}", flush=True)
+                seconds += time.monotonic() - step_started
+                _add(totals, result)
+                runs += 1
+                done[len(done) - (runs > 1):] = [(step, seconds, totals)]
+                if not any(result.get(count) for count in REPEATED.get(step, ())):
+                    break
+    finally:
+        # Also after an error or Ctrl-C, for the runs that finished.
+        if done:
+            after = repo.counts(db) if before is not None else None
+            print(summary(done, time.monotonic() - started, before, after), flush=True)
+
+
+def _add(totals: dict[str, int], result: dict) -> None:
+    """Add a run's counts to a step's totals. Ingest by intervention gives counts
+    for each intervention, which are added together."""
+    for key, value in result.items():
+        if isinstance(value, dict):
+            _add(totals, value)
+        elif isinstance(value, int):
+            totals[key] = totals.get(key, 0) + value
+
+
+def _outcome(step: str, n: dict[str, int]) -> str:
+    """What a step got done, in words."""
+    def get(key: str) -> str:
+        return f"{n.get(key, 0):,}"
+
+    if step == "schema":
+        return f"{get('statements')} statements applied"
+    if step == "seed":
+        return f"{get('interventions')} interventions and {get('conditions')} conditions seeded"
+    if step == "ingest" and "candidates" in n:
+        return (f"{get('stored')} studies stored, the most cited of {get('not_stored')} new "
+                f"among {get('candidates')} found")
+    if step == "ingest":
+        return (f"{sum(n.values()):,} studies stored ("
+                + ", ".join(f"{count:,} {search}" for search, count in n.items()) + ")")
+    if step == "mesh":
+        return f"{get('updated')} of {get('without_mesh')} studies without MeSH terms got them"
+    if step == "triage":
+        return f"{get('relevant')} relevant, {get('irrelevant')} irrelevant, {get('skipped')} skipped"
+    if step == "extract":
+        return (f"{get('claims')} claims from {get('studies')} studies, "
+                f"{get('dropped')} claims dropped, {get('skipped')} studies skipped")
+    if step == "describe":
+        return f"{get('described')} terms described, {get('skipped')} skipped"
+    if step == "aggregate":
+        return (f"{get('links')} links, {get('conditions_removed')} unused conditions and "
+                f"{get('interventions_removed')} unused interventions removed")
+    return ", ".join(f"{count:,} {key}" for key, count in n.items())
+
+
+def summary(done: list[tuple[str, float, dict[str, int]]], total: float,
+            before: dict[str, int] | None, after: dict[str, int] | None) -> str:
+    """How long each step took and what it got done, then what the database holds
+    and how much of it this run added."""
+    times = [took(seconds) for _, seconds, _ in done] + [took(total)]
+    width = max(map(len, times))
+    lines = ["", "Summary"]
+    for (step, _, totals), time_taken in zip(done, times, strict=False):
+        lines.append(f"  {step:<9} {time_taken:>{width}}  {_outcome(step, totals)}")
+    lines.append(f"  {'total':<9} {times[-1]:>{width}}")
+    if before and after:
+        lines += ["", "Database"]
+        for table, count in after.items():
+            change = count - before[table]
+            name = "studies" if table == "study" else table + "s"
+            lines.append(f"  {name:<13} {count:>9,}" + (f"  {change:+,}" if change else ""))
+    return "\n".join(lines)
 
 
 def _run(db, step: str, args) -> object:

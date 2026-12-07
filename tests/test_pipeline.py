@@ -287,7 +287,9 @@ def test_all_runs_every_step_until_nothing_is_waiting(db, monkeypatch, capsys):
     monkeypatch.setattr("extract.llm.Claude", FakeLLM)
     run.run_all(db, SimpleNamespace(limit=2, only=None, top=None, details=False, redo=False))
 
-    printed = [line.split(":")[0] for line in capsys.readouterr().out.splitlines()]
+    out = capsys.readouterr().out
+    steps_out, _, summary = out.partition("\nSummary\n")
+    printed = [line.split(":")[0] for line in steps_out.splitlines() if line]
     # The limit of two is lifted: each step does all three studies in one run, then
     # runs once more and finds nothing left. Describe has one new intervention.
     assert printed == ["schema", "seed", "ingest", "mesh", *["triage"] * 2, *["extract"] * 2,
@@ -295,6 +297,18 @@ def test_all_runs_every_step_until_nothing_is_waiting(db, monkeypatch, capsys):
     assert repo.studies_by_triage(db, "pending") == []
     assert repo.studies_to_extract(db) == []
     assert repo.counts(db)["link"] == 3
+    # The summary has a line for each step, the total, and what the run added.
+    lines = [" ".join(line.split()) for line in summary.splitlines()]
+    assert [line.split()[0] for line in lines[:9]] == [*run.PIPELINE, "total"]
+    assert "triage 0 s 3 relevant, 0 irrelevant, 0 skipped" in lines
+    assert any(line.startswith("extract 0 s 9 claims from 3 studies") for line in lines)
+    assert "claims 9 +9" in lines and "studies 3" in lines
+
+
+def test_took():
+    from pipelines.progress import took
+
+    assert [took(s) for s in (4.4, 185, 4320)] == ["4 s", "3 min 05 s", "1 h 12 min"]
 
 
 def test_status_bar():
