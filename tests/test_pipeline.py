@@ -272,3 +272,26 @@ def test_mesh_ties_names_together(db):
     assert conditions.find_or_create("gout", {"code": "D006073", "name": "Gout"}) == gout
     assert repo.get_record(db, gout)["xrefs"] == [{"system": "mesh", "code": "D006073"}]
     assert Linker(db, "condition").find_or_create("Gouty arthritis", {"code": "D006073"}) == gout
+
+
+def test_all_runs_every_step_until_nothing_is_waiting(db, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from pipelines import run
+
+    seed.apply(db)
+    for n in range(3):
+        repo.upsert_study(db, study(f"Trial {n}", pmid=str(n)))
+    monkeypatch.setattr(run.steps, "ingest", lambda db, limit, only: {"Creatine": {"newest": 0}})
+    monkeypatch.setattr(run.steps, "add_mesh", lambda db: {"without_mesh": 0, "updated": 0})
+    monkeypatch.setattr("extract.llm.Claude", FakeLLM)
+    run.run_all(db, SimpleNamespace(limit=2, only=None, top=None, details=False, redo=False))
+
+    printed = [line.split(":")[0] for line in capsys.readouterr().out.splitlines()]
+    # Three studies in batches of two: two runs that do something, then one that
+    # finds nothing left. Describe has one new intervention to explain.
+    assert printed == ["schema", "seed", "ingest", "mesh", *["triage"] * 3, *["extract"] * 3,
+                       *["describe"] * 2, "aggregate"]
+    assert repo.studies_by_triage(db, "pending") == []
+    assert repo.studies_to_extract(db) == []
+    assert repo.counts(db)["link"] == 3

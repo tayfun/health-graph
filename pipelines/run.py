@@ -13,7 +13,12 @@ from pipelines import steps
 STEPS = ("schema", "seed", "ingest", "triage", "extract", "describe", "aggregate", "stats",
          "all", "duplicates", "merge", "export", "mesh")
 # Steps that "all" runs, in order.
-PIPELINE = STEPS[:STEPS.index("stats")]
+PIPELINE = ("schema", "seed", "ingest", "mesh", "triage", "extract", "describe", "aggregate")
+# Steps that handle --limit items a run, and the counts that show a run got something
+# done. "all" repeats each until a run does nothing, so that it clears whatever
+# ingest brought in rather than the first --limit of it.
+REPEATED = {"triage": ("relevant", "irrelevant"), "extract": ("studies",),
+            "describe": ("described",)}
 
 
 def main() -> None:
@@ -24,7 +29,8 @@ def main() -> None:
     parser.add_argument("--into", help="merge: the condition or intervention to keep")
     parser.add_argument("--limit", type=int, default=50,
                         help="studies per source and intervention (ingest), "
-                             "or items per run (triage, extract, describe)")
+                             "or items per run (triage, extract, describe); "
+                             "with all, the size of each batch")
     parser.add_argument("--only", help="ingest only interventions whose name contains this")
     parser.add_argument("--top", type=int, metavar="N",
                         help="ingest: instead of searching for the seeded interventions, "
@@ -42,8 +48,23 @@ def main() -> None:
         parser.error('merge needs a name and --into, e.g. merge "Seizures" --into "Epilepsy"')
 
     with connect() as db:
-        for step in PIPELINE if args.step == "all" else (args.step,):
-            print(f"{step}: {json.dumps(_run(db, step, args), default=str)}", flush=True)
+        if args.step == "all":
+            run_all(db, args)
+        else:
+            print(f"{args.step}: {json.dumps(_run(db, args.step, args), default=str)}",
+                  flush=True)
+
+
+def run_all(db, args) -> None:
+    """Run the whole pipeline: ingest (the seeded interventions, or with --top the
+    most cited recent studies), then triage, extract, describe and aggregate
+    everything that is waiting, in batches of --limit."""
+    for step in PIPELINE:
+        while True:
+            result = _run(db, step, args)
+            print(f"{step}: {json.dumps(result, default=str)}", flush=True)
+            if not any(result.get(count) for count in REPEATED.get(step, ())):
+                break
 
 
 def _run(db, step: str, args) -> object:

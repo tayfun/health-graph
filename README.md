@@ -49,6 +49,14 @@ uv run pytest
 
 By default the pipeline uses an embedded SurrealDB file at `data/health-graph.db`, so no database server is needed. Each step is safe to re-run.
 
+One command runs every step in order: schema, seed, ingest, mesh, triage, extract, describe and aggregate.
+
+```bash
+uv run python -m pipelines.run all --top 500
+```
+
+With `--top` it ingests the most cited recent studies on any topic; without it, it searches for the seeded interventions, `--limit` studies from each search. Either way it then triages, extracts and describes everything that is waiting, not only what this run ingested, working in batches of `--limit`. That includes any backlog from earlier runs, and with `--redo` every study extracted by an older prompt, so check `stats` first if model cost matters. The steps are described one by one below.
+
 ```bash
 uv run python -m pipelines.run schema
 ```
