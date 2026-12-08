@@ -153,7 +153,7 @@ def test_export(db, tmp_path):
     steps.extract(db, FakeLLM())
     steps.aggregate(db)
 
-    result = export(db, tmp_path / "site")
+    result = export(db, tmp_path / "site", "https://example.org/hg")
     site = tmp_path / "site"
     page = (site / "index.html").read_text()
     assert MARKER in page and "<head>\n" + MARKER in page
@@ -187,5 +187,21 @@ def test_export(db, tmp_path):
         row for row in read("search")["intervention"]
         if row["id"] == "herpes_zoster_vaccine")["synonyms"]
     assert result["studies"] == 1
+    # Crawlers get a plain page for each one with a finding, and the files that
+    # lead them there.
+    plain_page = (site / "condition" / "dementia" / "index.html").read_text()
+    assert "<h1>Dementia</h1>" in plain_page
+    assert "getting the herpes zoster vaccine may help with dementia" in plain_page
+    assert '<link rel="canonical" href="https://example.org/hg/condition/dementia/">' in plain_page
+    assert "https://example.org/1" in plain_page  # the study behind the finding
+    assert '"@type":"MedicalCondition"' in plain_page
+    assert not (site / "intervention" / "bpc_157" / "index.html").exists()  # no findings
+    assert 'href="../condition/dementia/"' in (site / "conditions" / "index.html").read_text()
+    sitemap = (site / "sitemap.xml").read_text()
+    assert "<loc>https://example.org/hg/intervention/herpes_zoster_vaccine/</loc>" in sitemap
+    assert "Sitemap: https://example.org/hg/sitemap.xml" in (site / "robots.txt").read_text()
+    assert "(https://example.org/hg/condition/dementia/)" in (site / "llms.txt").read_text()
+    assert '<link rel="canonical" href="https://example.org/hg/">' in page
+    assert 'href="conditions/"' in page and (site / "og.png").exists()
     # Every condition and intervention has its own file.
     assert (site / "data" / "intervention" / "bpc_157.json").exists()

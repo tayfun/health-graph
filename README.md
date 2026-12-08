@@ -179,7 +179,7 @@ Then start the API and search page at http://localhost:8000:
 uv run --env-file .env uvicorn api.app:app
 ```
 
-The API keeps each answer from the database for five minutes (`HG_API_CACHE_SECONDS`), since a hosted database can take seconds to answer and the data only changes when the pipeline runs. It reads what the main pages need when it starts, which can take half a minute, and again every four minutes while the site is in use. A request that finds an older answer gets it at once, and the API fetches a new one for the next request. Restart it to see a pipeline run's results at once.
+The API keeps each answer from the database for five minutes (`HG_API_CACHE_SECONDS`), since a hosted database can take seconds to answer and the data only changes when the pipeline runs. It reads what the main pages need once when it starts, which can take half a minute. A request that finds an older answer gets it at once, and the API fetches a new one for the next request, so the database is only asked while somebody is using the site. Restart it to see a pipeline run's results at once.
 
 ### Publishing the site
 
@@ -194,6 +194,14 @@ python3 -m http.server 8090 --directory site
 ```
 
 Studies are filtered and paged, and search runs, in the browser from two full lists, so search matches names and synonyms by their letters rather than with the database's full-text search.
+
+The site is one page that draws everything with JavaScript, which search engines and AI assistants mostly don't run. So the export also writes, for them:
+
+- a plain HTML page for each health problem and each treatment that has a finding (`condition/<id>/`, `intervention/<id>/`), with every finding as a sentence, its evidence grade, the newest studies behind it and schema.org data, and a list of all of them (`conditions/`, `treatments/`);
+- `sitemap.xml` and `robots.txt`;
+- `llms.txt`, which tells AI assistants what the site is and where the plain pages and the JSON data are.
+
+These pages name their own full addresses, taken from `HG_SITE_URL` (default `https://tayfun.github.io/health-graph/`). Set it if the site moves to another address. The picture shown when a link to the site is shared is `web/og.png`.
 
 The `Publish site` workflow (`.github/workflows/pages.yml`) runs the export against the hosted database and deploys it on each push to `main`, every morning at 06:00 UTC to pick up pipeline runs, and by hand from the Actions tab. To set it up, once:
 
@@ -223,6 +231,7 @@ Set these in `.env`, or in the environment.
 | `HG_DB_USER`, `HG_DB_PASS` | Database user for a hosted instance | none |
 | `HG_DB_TOKEN` | Bearer token, as an alternative to a user | none |
 | `HG_API_CACHE_SECONDS` | How long the API keeps an answer from the database; `0` turns it off | `300` |
+| `HG_SITE_URL` | Address the exported site is published at | `https://tayfun.github.io/health-graph/` |
 | `HG_RAW_DIR` | Where unchanged source responses are stored | `data/raw` |
 | `ANTHROPIC_API_KEY` | Claude API key for triage and extraction | none |
 | `HG_TRIAGE_MODEL`, `HG_EXTRACT_MODEL` | Models used | `claude-haiku-5-5`, `claude-opus-5-5` |
