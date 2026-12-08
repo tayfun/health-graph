@@ -5,6 +5,11 @@ every answer the page can need and saves each one as a JSON file under data/,
 so the files have exactly the shapes the page already reads. It also writes the
 page with a marker that tells it to read those files instead of calling /api.
 
+The page for each intervention, each condition and each pair is not asked for
+one at a time: with thousands of them that took half an hour against the hosted
+database. All the links and all the claims are read once and sorted into their
+files here.
+
 Two answers can't be saved one file per question, since they take free text:
 the studies list (filtered and paged) and search. For those it saves the full
 list once, and the page filters, pages and searches it in the browser.
@@ -51,17 +56,24 @@ def export(db: Surreal, out: Path) -> dict[str, int]:
         for name in ("terms", "stats", "counts", "links"):
             save(name, get(f"/api/{name}"))
         save("links-emerging", get("/api/links", emerging=True))
-        terms = get("/api/terms")
-        for table in ("intervention", "condition"):
-            for row in terms[table]:
-                save(f"{table}/{row['id']}", get(f"/api/{table}/{row['id']}"))
-        # Findings pages, for every pair with a link or a claim in a study.
-        every = plain(repo.studies_with_findings(db))
-        pairs = {(link["intervention"], link["condition"]) for link in get("/api/links")}
-        pairs |= {(f["intervention"], f["condition"]) for s in every for f in s["findings"]}
-        for intervention, condition in sorted(pairs):
-            pair = f"{intervention}/{condition}"
-            save(f"claims/{pair}", get(f"/api/claims/{pair}"))
+
+    # What /api/{table}/{key} answers: the record with its links.
+    links = plain(repo.every_link(db))
+    for table in ("intervention", "condition"):
+        mine: dict[str, list[Any]] = {}
+        for link in links:
+            mine.setdefault(link[table], []).append(link)
+        for record in plain(repo.every_record(db, table)):
+            save(f"{table}/{record['id']}", {**record, "links": mine.get(record["id"], [])})
+    # What /api/claims/{intervention}/{condition} answers, for every pair with a
+    # claim, and an empty list for a link that has lost its claims.
+    pairs: dict[tuple[str, str], list[Any]] = {
+        (link["intervention"], link["condition"]): [] for link in links}
+    for claim in plain(repo.every_claim(db)):
+        pairs.setdefault((claim["in"], claim["out"]), []).append(claim)
+    for (intervention, condition), claims in pairs.items():
+        save(f"claims/{intervention}/{condition}", claims)
+    every = plain(repo.studies_with_findings(db))
 
     save("studies", {"designs": sorted({s.get("design") or "unknown" for s in every}),
                      "studies": every})

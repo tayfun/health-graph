@@ -361,9 +361,22 @@ def links_for(db: Surreal, record: RecordID) -> list[dict[str, Any]]:
     field = "intervention" if record.table_name == "intervention" else "condition"
     return _one(
         db,
-        f"SELECT {_LINK_FIELDS} FROM link WHERE {field} = $r ORDER BY study_count DESC",
+        f"SELECT {_LINK_FIELDS} FROM link WHERE {field} = $r ORDER BY study_count DESC, id",
         {"r": record},
     )
+
+
+def every_link(db: Surreal) -> list[dict[str, Any]]:
+    """Every link, in the order links_for gives them, for exporting them all with
+    one query instead of one per intervention and condition."""
+    return _one(db, f"SELECT {_LINK_FIELDS} FROM link ORDER BY study_count DESC, id")
+
+
+def every_record(db: Surreal, table: str) -> list[dict[str, Any]]:
+    """Every intervention or condition, whole, as get_record gives one."""
+    if table not in ("intervention", "condition"):
+        raise ValueError(table)
+    return _one(db, f"SELECT * FROM {table}")
 
 
 def emerging_links(db: Surreal, limit: int = 50) -> list[dict[str, Any]]:
@@ -452,18 +465,26 @@ def term_counts(db: Surreal) -> dict[str, Any]:
     return {"studies": len(studies), **counts}
 
 
+_CLAIM_FIELDS = """*, study.title AS study_title, study.url AS study_url,
+                   study.design AS design, study.sample_size AS sample_size,
+                   study.published_at AS published_at,
+                   study.is_preprint AS is_preprint, study.journal AS journal"""
+
+
 def claims_for_pair(db: Surreal, intervention: RecordID, condition: RecordID) -> list[dict]:
     """The claims behind one link, with their quotes and source studies."""
     return _one(
         db,
-        """SELECT *, study.title AS study_title, study.url AS study_url,
-                  study.design AS design, study.sample_size AS sample_size,
-                  study.published_at AS published_at,
-                  study.is_preprint AS is_preprint, study.journal AS journal
-           FROM claim WHERE in = $i AND out = $c
-           ORDER BY published_at DESC""",
+        f"""SELECT {_CLAIM_FIELDS} FROM claim WHERE in = $i AND out = $c
+            ORDER BY published_at DESC, id""",
         {"i": intervention, "c": condition},
     )
+
+
+def every_claim(db: Surreal) -> list[dict]:
+    """Every claim as claims_for_pair gives them, and in that order, for exporting
+    them all with one query instead of one per pair."""
+    return _one(db, f"SELECT {_CLAIM_FIELDS} FROM claim ORDER BY published_at DESC, id")
 
 
 def get_record(db: Surreal, record: RecordID) -> dict[str, Any] | None:

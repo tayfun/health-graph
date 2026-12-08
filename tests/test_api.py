@@ -171,6 +171,15 @@ def test_export(db, tmp_path):
             "/api/claims/herpes_zoster_vaccine/dementia").json()
         assert read("links-emerging") == client.get("/api/links?emerging=true").json()
         assert read("counts") == client.get("/api/counts").json()
+        # The pages written from one query each hold what the API answers one by one.
+        terms = read("terms")
+        for table in ("intervention", "condition"):
+            for row in terms[table]:
+                name = f"{table}/{row['id']}"
+                assert read(name) == client.get(f"/api/{name}").json()
+        for link in client.get("/api/links").json():
+            name = f"claims/{link['intervention']}/{link['condition']}"
+            assert read(name) == client.get(f"/api/{name}").json()
     studies = read("studies")
     assert [s["title"] for s in studies["studies"]] == ["A natural experiment"]
     assert studies["designs"] == ["natural_experiment"]
