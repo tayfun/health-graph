@@ -1381,8 +1381,8 @@ labelTheme();
     };
   });
 
-  const BOND = 150, FOCAL = 600, NEAR = 0, FAR = 1500;  // pixels at depth 0
-  const RADIUS = { C: 30, N: 33, O: 33 };
+  const BOND = 225, FOCAL = 600, NEAR = 0, FAR = 1500;  // pixels at depth 0
+  const RADIUS = { C: 45, N: 50, O: 50 };
   const COLOURS = {
     light: { C: "#66747f", N: "#3f74d6", O: "#d9534a", bond: [112, 126, 137], bg: [246, 247, 249] },
     dark: { C: "#8d9ca7", N: "#7ca7f6", O: "#f07a6e", bond: [118, 134, 146], bg: [14, 20, 24] },
@@ -1419,7 +1419,7 @@ labelTheme();
     ratio = Math.min(devicePixelRatio || 1, 2);
     width = innerWidth; height = innerHeight;
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-    const wanted = Math.max(4, Math.min(9, Math.round(width * height / 260000)));
+    const wanted = Math.max(3, Math.min(7, Math.round(width * height / 380000)));
     while (items.length > wanted) items.pop();
     while (items.length < wanted) {
       const z = rand(NEAR, FAR);
@@ -1461,13 +1461,13 @@ labelTheme();
       const clear = 1 - 0.78 * haze;
       const mid = FOCAL / (FOCAL + item.z);
       ctx.strokeStyle = `rgb(${colours.bond.map((v, i) => Math.round(colours.bg[i] + (v - colours.bg[i]) * clear)).join(", ")})`;
-      ctx.lineWidth = 14 * mid;
+      ctx.lineWidth = 21 * mid;
       ctx.beginPath();
       for (const bond of item.shape.bonds) {
         const p = points[bond.a], q = points[bond.b];
         if (!bond.double) { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); continue; }
         const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-        const ox = -(q.y - p.y) / length * 12.5 * mid, oy = (q.x - p.x) / length * 12.5 * mid;
+        const ox = -(q.y - p.y) / length * 19 * mid, oy = (q.x - p.x) / length * 19 * mid;
         ctx.moveTo(p.x + ox, p.y + oy); ctx.lineTo(q.x + ox, q.y + oy);
         ctx.moveTo(p.x - ox, p.y - oy); ctx.lineTo(q.x - ox, q.y - oy);
       }
@@ -1484,11 +1484,11 @@ labelTheme();
       // Its name hangs below it at the same depth: smaller and hazier further away.
       const low = Math.max(...points.map(p => p.y + RADIUS[p.element] * p.scale));
       item.sx = width / 2 + item.x * mid; item.sy = height / 2 + item.y * mid;
-      item.reach = Math.max(...points.map(p => Math.hypot(p.x - item.sx, p.y - item.sy))) + 30 * mid;
-      ctx.font = `600 ${Math.round(40 * mid * 10) / 10}px Inter, system-ui, sans-serif`;
+      item.reach = Math.max(...points.map(p => Math.hypot(p.x - item.sx, p.y - item.sy))) + 45 * mid;
+      ctx.font = `600 ${Math.round(56 * mid * 10) / 10}px Inter, system-ui, sans-serif`;
       ctx.textAlign = "center"; ctx.textBaseline = "top";
       ctx.fillStyle = `rgb(${TEXT[theme].map((v, i) => Math.round(colours.bg[i] + (v - colours.bg[i]) * clear)).join(", ")})`;
-      ctx.fillText(item.shape.name, item.sx, low + 22 * mid);
+      ctx.fillText(item.shape.name, item.sx, low + 30 * mid);
     }
   }
 
