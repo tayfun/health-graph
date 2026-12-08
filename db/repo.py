@@ -413,7 +413,12 @@ def studies_page(db: Surreal, page: int = 1, per_page: int = 25, words: str = ""
     """One page of studies_with_findings, newest first, keeping only titles that
     contain words and studies of one design ("unknown" for none). Also returns
     how many match and every design there is, for the filter."""
-    every = studies_with_findings(db)
+    return page_of_studies(studies_with_findings(db), page, per_page, words, design)
+
+
+def page_of_studies(every: list[dict[str, Any]], page: int = 1, per_page: int = 25,
+                    words: str = "", design: str = "") -> dict[str, Any]:
+    """The page of studies_page, from a list of studies_with_findings already read."""
     words = words.strip().lower()
     picked = [s for s in every
               if (not design or (s.get("design") or "unknown") == design)

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import threading
+import time
 from contextlib import ExitStack, asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -11,25 +13,35 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from surrealdb import RecordID
-from surrealdb.errors import NotAllowedError
+from surrealdb.errors import NotAllowedError, SurrealError
 
 from db import repo
 from db.client import connect
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 
+# How long an answer from the database is kept and served again. The data only
+# changes when the pipeline runs, and a hosted database can take seconds to answer.
+CACHE_SECONDS = float(os.environ.get("HG_API_CACHE_SECONDS", "300"))
+CACHE_ENTRIES = 2000
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.lock = threading.Lock()
+    app.state.cache = {}
     if hasattr(app.state, "db"):  # tests supply their own connection
         yield
         return
     app.state.reconnect = lambda: _open(app)
     _open(app)
+    stop = threading.Event()
+    if CACHE_SECONDS > 0:
+        threading.Thread(target=_keep_warm, args=(app, stop), daemon=True).start()
     try:
         yield
     finally:
+        stop.set()
         app.state.connection.close()
 
 
@@ -59,19 +71,58 @@ def plain(value: Any) -> Any:
     return value
 
 
+def _keep_warm(app: FastAPI, stop: threading.Event) -> None:
+    """Ask the database for what the main pages need: at the start, so the first
+    visitor doesn't wait for it, and again shortly before the answers would be
+    dropped, for as long as somebody is using the site."""
+    state = app.state
+    state.asked_at = time.monotonic()
+    while True:
+        if time.monotonic() - state.asked_at < CACHE_SECONDS:
+            for fn, *args in ((repo.counts,), (repo.list_entities, "intervention"),
+                              (repo.list_entities, "condition"), (repo.emerging_links,),
+                              (repo.term_counts,), (repo.all_links,),
+                              (repo.studies_with_findings,)):
+                try:
+                    _query(state, fn, *args, fresh=True)
+                except (SurrealError, OSError) as error:
+                    # The request that needs it will ask again.
+                    print(f"could not load {fn.__name__} ahead of time: {error}", flush=True)
+                    break
+        if stop.wait(CACHE_SECONDS * 0.8):
+            return
+
+
 def query(request: Request, fn, *args) -> Any:
+    request.app.state.asked_at = time.monotonic()
+    return _query(request.app.state, fn, *args)
+
+
+def _query(state: Any, fn, *args, fresh: bool = False) -> Any:
+    """Run a repo function, or return its answer from the last CACHE_SECONDS unless
+    a fresh one is wanted. Callers must not change what they get back."""
+    key = (fn.__name__, repr(args))
+    hit = state.cache.get(key)
+    if hit and hit[0] > time.monotonic() and not fresh:
+        return hit[1]
     # The connection is shared, so calls are serialised.
-    state = request.app.state
     with state.lock:
+        hit = state.cache.get(key)  # another request may have just fetched it
+        if hit and hit[0] > time.monotonic() and not fresh:
+            return hit[1]
         try:
-            return fn(state.db, *args)
+            value = fn(state.db, *args)
         except NotAllowedError:
             # A hosted database can end the signed-in session of a long-lived
             # connection, which then runs as anonymous. Sign in again once.
             if not hasattr(state, "reconnect"):
                 raise
             state.reconnect()
-            return fn(state.db, *args)
+            value = fn(state.db, *args)
+        if len(state.cache) >= CACHE_ENTRIES:
+            state.cache.clear()
+        state.cache[key] = (time.monotonic() + CACHE_SECONDS, value)
+        return value
 
 
 @app.get("/api/stats")
@@ -102,7 +153,8 @@ def studies(request: Request, page: int = Query(1, ge=1),
             design: str = Query("", max_length=40)):
     """One page of the studies that gave a finding, newest first, filtered by
     words in the title and by design."""
-    return plain(query(request, repo.studies_page, page, per_page, q, design))
+    every = query(request, repo.studies_with_findings)
+    return plain(repo.page_of_studies(every, page, per_page, q, design))
 
 
 @app.get("/api/counts")

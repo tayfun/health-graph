@@ -179,6 +179,8 @@ Then start the API and search page at http://localhost:8000:
 uv run --env-file .env uvicorn api.app:app
 ```
 
+The API keeps each answer from the database for five minutes (`HG_API_CACHE_SECONDS`), since a hosted database can take seconds to answer and the data only changes when the pipeline runs. It reads what the main pages need when it starts, which can take half a minute, and again every four minutes while the site is in use. Restart it to see a pipeline run's results at once.
+
 ### Publishing the site
 
 Run locally, the page gets its data from the API, which reads SurrealDB. The public site on GitHub Pages has no server, so `export` asks the API every question the page can need and saves the answers as JSON files, together with a copy of the page marked to read them:
@@ -220,6 +222,7 @@ Set these in `.env`, or in the environment.
 | `HG_DB_NAMESPACE`, `HG_DB_DATABASE` | Namespace and database | `health_graph`, `main` |
 | `HG_DB_USER`, `HG_DB_PASS` | Database user for a hosted instance | none |
 | `HG_DB_TOKEN` | Bearer token, as an alternative to a user | none |
+| `HG_API_CACHE_SECONDS` | How long the API keeps an answer from the database; `0` turns it off | `300` |
 | `HG_RAW_DIR` | Where unchanged source responses are stored | `data/raw` |
 | `ANTHROPIC_API_KEY` | Claude API key for triage and extraction | none |
 | `HG_TRIAGE_MODEL`, `HG_EXTRACT_MODEL` | Models used | `claude-haiku-5-5`, `claude-opus-5-5` |

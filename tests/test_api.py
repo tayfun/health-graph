@@ -83,7 +83,7 @@ def test_query_signs_in_again_when_the_session_ends():
 
     from api.app import query
 
-    state = SimpleNamespace(lock=threading.Lock(), db="expired")
+    state = SimpleNamespace(lock=threading.Lock(), cache={}, db="expired")
     state.reconnect = lambda: setattr(state, "db", "fresh")
 
     def fn(db):
@@ -92,6 +92,28 @@ def test_query_signs_in_again_when_the_session_ends():
         return db
 
     assert query(SimpleNamespace(app=SimpleNamespace(state=state)), fn) == "fresh"
+
+
+def test_query_keeps_answers_for_a_while(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+
+    from api import app as api
+
+    calls = []
+
+    def fn(db, word):
+        calls.append(word)
+        return len(calls)
+
+    request = SimpleNamespace(app=SimpleNamespace(
+        state=SimpleNamespace(lock=threading.Lock(), cache={}, db=None)))
+    assert api.query(request, fn, "a") == 1
+    assert api.query(request, fn, "a") == 1  # not asked again
+    assert api.query(request, fn, "b") == 2  # other arguments are another question
+    monkeypatch.setattr(api, "CACHE_SECONDS", 0)
+    assert api.query(request, fn, "c") == 3
+    assert api.query(request, fn, "c") == 4  # kept for no time at all
 
 
 def test_export(db, tmp_path):

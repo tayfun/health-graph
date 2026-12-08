@@ -139,6 +139,8 @@ DEFINE INDEX OVERWRITE study_doi ON TABLE study FIELDS doi UNIQUE;
 DEFINE INDEX OVERWRITE study_nct_id ON TABLE study FIELDS nct_id UNIQUE;
 DEFINE INDEX OVERWRITE study_triage ON TABLE study FIELDS triage;
 DEFINE INDEX OVERWRITE study_published_at ON TABLE study FIELDS published_at;
+-- Counting the studies by walking the table took 10 seconds on the hosted database.
+DEFINE INDEX OVERWRITE study_count ON TABLE study COUNT;
 DEFINE INDEX OVERWRITE study_title_text ON TABLE study
     FIELDS title FULLTEXT ANALYZER hg_text BM25;
 
