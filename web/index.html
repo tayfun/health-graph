@@ -1348,8 +1348,8 @@ labelTheme();
     };
   });
 
-  const BOND = 50, FOCAL = 600, NEAR = -40, FAR = 1100;  // pixels at depth 0
-  const RADIUS = { C: 10, N: 11, O: 11 };
+  const BOND = 150, FOCAL = 600, NEAR = 0, FAR = 1500;  // pixels at depth 0
+  const RADIUS = { C: 30, N: 33, O: 33 };
   const COLOURS = {
     light: { C: "#66747f", N: "#3f74d6", O: "#d9534a", bond: [112, 126, 137], bg: [246, 247, 249] },
     dark: { C: "#8d9ca7", N: "#7ca7f6", O: "#f07a6e", bond: [118, 134, 146], bg: [14, 20, 24] },
@@ -1367,14 +1367,14 @@ labelTheme();
     colours = COLOURS[theme];
     for (const element of ["C", "N", "O"]) {
       const ball = document.createElement("canvas");
-      ball.width = ball.height = 64;
+      ball.width = ball.height = 128;
       const c = ball.getContext("2d");
-      const shade = c.createRadialGradient(23, 20, 2, 32, 32, 32);
+      const shade = c.createRadialGradient(46, 40, 4, 64, 64, 64);
       shade.addColorStop(0, `color-mix(in srgb, ${colours[element]} 45%, white)`);
       shade.addColorStop(0.55, colours[element]);
       shade.addColorStop(1, `color-mix(in srgb, ${colours[element]} 62%, black)`);
       c.fillStyle = shade;
-      c.beginPath(); c.arc(32, 32, 31, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(64, 64, 62, 0, Math.PI * 2); c.fill();
       sprites[element] = ball;
     }
   }
@@ -1386,7 +1386,7 @@ labelTheme();
     ratio = Math.min(devicePixelRatio || 1, 2);
     width = innerWidth; height = innerHeight;
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-    const wanted = Math.max(6, Math.min(16, Math.round(width * height / 120000)));
+    const wanted = Math.max(4, Math.min(9, Math.round(width * height / 260000)));
     while (items.length > wanted) items.pop();
     while (items.length < wanted) {
       const z = rand(NEAR, FAR);
@@ -1428,13 +1428,13 @@ labelTheme();
       const clear = 1 - 0.78 * haze;
       const mid = FOCAL / (FOCAL + item.z);
       ctx.strokeStyle = `rgb(${colours.bond.map((v, i) => Math.round(colours.bg[i] + (v - colours.bg[i]) * clear)).join(", ")})`;
-      ctx.lineWidth = 4.8 * mid;
+      ctx.lineWidth = 14 * mid;
       ctx.beginPath();
       for (const bond of item.shape.bonds) {
         const p = points[bond.a], q = points[bond.b];
         if (!bond.double) { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); continue; }
         const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-        const ox = -(q.y - p.y) / length * 4.2 * mid, oy = (q.x - p.x) / length * 4.2 * mid;
+        const ox = -(q.y - p.y) / length * 12.5 * mid, oy = (q.x - p.x) / length * 12.5 * mid;
         ctx.moveTo(p.x + ox, p.y + oy); ctx.lineTo(q.x + ox, q.y + oy);
         ctx.moveTo(p.x - ox, p.y - oy); ctx.lineTo(q.x - ox, q.y - oy);
       }
@@ -1451,11 +1451,11 @@ labelTheme();
       // Its name hangs below it at the same depth: smaller and hazier further away.
       const low = Math.max(...points.map(p => p.y + RADIUS[p.element] * p.scale));
       item.sx = width / 2 + item.x * mid; item.sy = height / 2 + item.y * mid;
-      item.reach = Math.max(...points.map(p => Math.hypot(p.x - item.sx, p.y - item.sy))) + 14 * mid;
-      ctx.font = `600 ${Math.round(17 * mid * 10) / 10}px Inter, system-ui, sans-serif`;
+      item.reach = Math.max(...points.map(p => Math.hypot(p.x - item.sx, p.y - item.sy))) + 30 * mid;
+      ctx.font = `600 ${Math.round(40 * mid * 10) / 10}px Inter, system-ui, sans-serif`;
       ctx.textAlign = "center"; ctx.textBaseline = "top";
       ctx.fillStyle = `rgb(${TEXT[theme].map((v, i) => Math.round(colours.bg[i] + (v - colours.bg[i]) * clear)).join(", ")})`;
-      ctx.fillText(item.shape.name, item.sx, low + 10 * mid);
+      ctx.fillText(item.shape.name, item.sx, low + 22 * mid);
     }
   }
 
@@ -1489,7 +1489,7 @@ labelTheme();
     item.x += dx; item.y += dy;
     // Remember how fast it is moving, so that letting go throws it.
     item.vx = 0.6 * item.vx + 0.4 * dx / dt; item.vy = 0.6 * item.vy + 0.4 * dy / dt;
-    item.turn[2] += dx / (BOND * 8);
+    item.turn[2] += dx / (BOND * 6);
     held.x = event.clientX; held.y = event.clientY; held.at = now;
     if (still.matches) draw();
   });
