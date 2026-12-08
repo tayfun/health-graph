@@ -24,6 +24,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 # changes when the pipeline runs, and a hosted database can take seconds to answer.
 CACHE_SECONDS = float(os.environ.get("HG_API_CACHE_SECONDS", "300"))
 CACHE_ENTRIES = 2000
+_refreshing: set[tuple[str, str]] = set()
 
 
 @asynccontextmanager
@@ -98,12 +99,26 @@ def query(request: Request, fn, *args) -> Any:
     return _query(request.app.state, fn, *args)
 
 
+def _refresh(state: Any, key: tuple[str, str], fn, *args) -> None:
+    try:
+        _query(state, fn, *args, fresh=True)
+    except (SurrealError, OSError) as error:
+        print(f"could not refresh {fn.__name__}: {error}", flush=True)
+    finally:
+        _refreshing.discard(key)
+
+
 def _query(state: Any, fn, *args, fresh: bool = False) -> Any:
-    """Run a repo function, or return its answer from the last CACHE_SECONDS unless
-    a fresh one is wanted. Callers must not change what they get back."""
+    """Run a repo function, or return its last answer unless a fresh one is wanted.
+    An answer older than CACHE_SECONDS is still returned at once, and replaced
+    behind the scenes for the next request. Callers must not change what they get
+    back."""
     key = (fn.__name__, repr(args))
     hit = state.cache.get(key)
-    if hit and hit[0] > time.monotonic() and not fresh:
+    if hit and not fresh and CACHE_SECONDS > 0:
+        if hit[0] <= time.monotonic() and key not in _refreshing:
+            _refreshing.add(key)
+            threading.Thread(target=_refresh, args=(state, key, fn, *args), daemon=True).start()
         return hit[1]
     # The connection is shared, so calls are serialised.
     with state.lock:

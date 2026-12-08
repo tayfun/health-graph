@@ -116,6 +116,32 @@ def test_query_keeps_answers_for_a_while(monkeypatch):
     assert api.query(request, fn, "c") == 4  # kept for no time at all
 
 
+def test_query_answers_with_an_old_answer_while_it_gets_a_new_one(monkeypatch):
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from api import app as api
+
+    calls = []
+
+    def fn(db):
+        calls.append(1)
+        return len(calls)
+
+    request = SimpleNamespace(app=SimpleNamespace(
+        state=SimpleNamespace(lock=threading.Lock(), cache={}, db=None)))
+    monkeypatch.setattr(api, "CACHE_SECONDS", 0.05)
+    assert api.query(request, fn) == 1
+    time.sleep(0.1)
+    assert api.query(request, fn) == 1  # too old, but answered without waiting
+    deadline = time.monotonic() + 5
+    while len(calls) < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    time.sleep(0.02)
+    assert api.query(request, fn) == 2
+
+
 def test_export(db, tmp_path):
     import json
 

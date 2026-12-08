@@ -179,7 +179,7 @@ Then start the API and search page at http://localhost:8000:
 uv run --env-file .env uvicorn api.app:app
 ```
 
-The API keeps each answer from the database for five minutes (`HG_API_CACHE_SECONDS`), since a hosted database can take seconds to answer and the data only changes when the pipeline runs. It reads what the main pages need when it starts, which can take half a minute, and again every four minutes while the site is in use. Restart it to see a pipeline run's results at once.
+The API keeps each answer from the database for five minutes (`HG_API_CACHE_SECONDS`), since a hosted database can take seconds to answer and the data only changes when the pipeline runs. It reads what the main pages need when it starts, which can take half a minute, and again every four minutes while the site is in use. A request that finds an older answer gets it at once, and the API fetches a new one for the next request. Restart it to see a pipeline run's results at once.
 
 ### Publishing the site
 

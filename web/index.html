@@ -281,15 +281,56 @@
   .pill:hover { border-color: var(--accent); }
   .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 
-  /* About page */
-  .steps { counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
-  .steps .card { margin: 0; }
-  .steps .card::before {
-    counter-increment: step; content: counter(step); display: grid; place-items: center;
-    width: 28px; height: 28px; border-radius: 8px; margin-bottom: 8px;
-    background: var(--accent-soft); color: var(--accent); font-weight: 700;
+  /* Loading: grey shapes where the content will be, and a turning ring for other pages. */
+  .skeleton {
+    display: block; border-radius: 8px; color: transparent; user-select: none;
+    background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%) 0 0 / 200% 100%;
+    animation: shimmer 1.4s linear infinite;
   }
-  .steps .card p { margin: 4px 0 0; color: var(--muted); font-size: 0.95rem; }
+  .chips .skeleton { height: 38px; border-radius: 999px; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .loading { display: grid; justify-items: center; gap: 14px; padding: 96px 0; color: var(--muted); }
+  .loading svg { width: 56px; height: 56px; color: var(--accent); animation: turn 2.4s linear infinite; }
+  .loading p { margin: 0; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .skeleton, .loading svg { animation: none; } }
+
+  /* About page */
+  .panel {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 24px 28px; box-shadow: var(--shadow-sm);
+  }
+  .about h2 { margin: 48px 0 6px; font-size: 1.4rem; }
+  .about h2 + .lead { max-width: 68ch; }
+  .timeline { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+  .timeline li { position: relative; padding: 0 0 26px 58px; counter-increment: step; }
+  .timeline li:last-child { padding-bottom: 0; }
+  .timeline li::before {
+    content: counter(step); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--brand); color: var(--brand-ink); font-weight: 700;
+  }
+  .timeline li:not(:last-child)::after {
+    content: ""; position: absolute; left: 17px; top: 42px; bottom: 6px; width: 2px; background: var(--line-strong);
+  }
+  .timeline h3 { margin: 0; padding-top: 5px; font-size: 1.08rem; }
+  .timeline p { margin: 4px 0 0; max-width: 64ch; }
+  .timeline .detail { color: var(--muted); font-size: 0.875rem; }
+  .rows > div { display: grid; grid-template-columns: 210px 1fr; gap: 6px 24px; padding: 14px 0; border-top: 1px solid var(--line); align-items: baseline; }
+  .rows > div:first-child { border-top: 0; padding-top: 0; }
+  .rows > div:last-child { padding-bottom: 0; }
+  .rows .term { font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  .rows .text { color: var(--muted); }
+  .panel > .foot { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.875rem; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .two .panel h3 { margin: 0 0 6px; }
+  .two .panel p { margin: 0 0 10px; color: var(--muted); }
+  .two .panel a { font-weight: 600; text-decoration: none; }
+  .notice ul { margin: 0; padding-left: 20px; }
+  .notice li + li { margin-top: 8px; }
+  @media (max-width: 640px) {
+    .panel { padding: 18px; }
+    .rows > div { grid-template-columns: 1fr; }
+  }
   .prose { max-width: 72ch; }
   .notice {
     border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--surface));
@@ -780,7 +821,48 @@ function sectionHead(title, href, linkText, help) {
 
 function emptyBox(text) { return el("div", { class: "empty" }, text); }
 
+function hero() {
+  return el("section", { class: "hero" },
+    el("h1", {}, "What does the research actually say?"),
+    el("p", {}, "Scientists test whether medicines, vaccines, supplements and foods help with health problems. "
+      + "We read their studies, pull out what each one found, and show how sure we can be."),
+    el("div", { class: "actions" },
+      el("a", { class: "button primary", href: "#/conditions" }, "Browse health problems"),
+      el("a", { class: "button", href: "#/findings" }, "See all findings")));
+}
+
+// A grey shape that stands in for content while it loads.
+function skeleton(width, height) {
+  return el("span", { class: "skeleton", style: `width: ${width}; height: ${height}`, "aria-hidden": "true" });
+}
+
+// A turning ring of atoms, for a page that is taking a moment.
+function loading(text = "Loading…") {
+  return el("div", { class: "loading", role: "status" },
+    svg('<svg viewBox="0 0 56 56" aria-hidden="true"><path d="M28 8 L45.3 18 V38 L28 48 L10.7 38 V18 Z" fill="none" '
+      + 'stroke="currentColor" stroke-width="2" opacity="0.45"/><g fill="currentColor"><circle cx="28" cy="8" r="5"/>'
+      + '<circle cx="45.3" cy="38" r="5"/><circle cx="10.7" cy="38" r="5"/><circle cx="45.3" cy="18" r="3" opacity="0.6"/>'
+      + '<circle cx="28" cy="48" r="3" opacity="0.6"/><circle cx="10.7" cy="18" r="3" opacity="0.6"/></g></svg>'),
+    el("p", {}, text));
+}
+
+// The home page as it looks before its numbers arrive: the words that never
+// change, and grey shapes where the rest will be.
+function homeLoading() {
+  const tile = () => el("li", { class: "card" }, skeleton("96px", "18px"), skeleton("60%", "20px"),
+    skeleton("100%", "58px"), skeleton("70%", "14px"));
+  show(
+    hero(),
+    el("div", { class: "stats", role: "status", "aria-label": "Loading" },
+      [0, 1, 2, 3].map(() => el("div", { class: "stat" }, skeleton("90px", "34px"), el("span", {}, skeleton("130px", "14px"))))),
+    sectionHead("Most-studied health problems"),
+    el("div", { class: "chips" }, [150, 190, 230, 170, 160, 140, 180, 200, 150, 170, 190, 160].map(w => skeleton(`${w}px`, "38px"))),
+    sectionHead("Most-studied treatments"),
+    el("ul", { class: "plain grid" }, [0, 1, 2, 3, 4, 5].map(tile)));
+}
+
 async function home() {
+  homeLoading();
   const [terms, emerging, stats, counts] = await Promise.all([
     api("/api/terms"), api("/api/links?emerging=true"), api("/api/stats"), api("/api/counts"),
   ]);
@@ -791,13 +873,7 @@ async function home() {
   const treatments = terms.intervention.filter(t => studied[t.id])
     .sort((a, b) => studied[b.id].studies - studied[a.id].studies || a.name.localeCompare(b.name)).slice(0, 18);
   show(
-    el("section", { class: "hero" },
-      el("h1", {}, "What does the research actually say?"),
-      el("p", {}, "Scientists test whether medicines, vaccines, supplements and foods help with health problems. "
-        + "We read their studies, pull out what each one found, and show how sure we can be."),
-      el("div", { class: "actions" },
-        el("a", { class: "button primary", href: "#/conditions" }, "Browse health problems"),
-        el("a", { class: "button", href: "#/findings" }, "See all findings"))),
+    hero(),
     el("div", { class: "stats" },
       [[counts.studies, "studies with findings"], [stats.link, "findings"],
        [Object.keys(count).length, "health problems"],
@@ -812,6 +888,18 @@ async function home() {
     el("p", { class: "lead" }, "Things scientists have only recently started to find. They might change as more studies come out."),
     emerging.length ? [legend(), el("ul", { class: "plain" }, emerging.slice(0, 5).map(linkCard))]
       : emptyBox("No new findings yet."));
+}
+
+// Previous and next buttons around "Page 2 of 9", or nothing when there is one page.
+function fillPager(pager, page, pages, go, [back, on] = ["← Previous", "Next →"]) {
+  const button = (to, text) => {
+    const b = el("button", { type: "button", class: "button" }, text);
+    b.disabled = to < 1 || to > pages;
+    b.addEventListener("click", () => go(to));
+    return b;
+  };
+  pager.replaceChildren(...(pages > 1 ? [button(page - 1, back),
+    el("span", { class: "count" }, `Page ${page.toLocaleString()} of ${pages.toLocaleString()}`), button(page + 1, on)] : []));
 }
 
 // A card in a grid of interventions or conditions.
@@ -836,24 +924,33 @@ async function directory(table) {
     el("option", { value: "studied" }, "Most studied first"), el("option", { value: "name" }, "A to Z"));
   const shown = el("span", { class: "count" });
   const grid = el("ul", { class: "plain grid" });
+  const pager = el("nav", { class: "pager", "aria-label": "Pages" });
+  const PER = 24;  // fills rows of two, three and four
+  let page = 1;
   const render = () => {
     const words = filter.value.trim().toLowerCase();
     const picked = rows.filter(r => !words || r.name.toLowerCase().includes(words)
         || (r.description || "").toLowerCase().includes(words))
       .sort((a, b) => sort.value === "name" ? a.name.localeCompare(b.name)
         : ((count[b.id] || {}).studies || 0) - ((count[a.id] || {}).studies || 0) || a.name.localeCompare(b.name));
-    grid.replaceChildren(...picked.map(r => entityTile(r, table, count[r.id] || null)));
-    shown.textContent = `${picked.length} of ${rows.length}`;
+    const pages = Math.max(1, Math.ceil(picked.length / PER));
+    page = Math.min(page, pages);
+    grid.replaceChildren(...(picked.length
+      ? picked.slice((page - 1) * PER, page * PER).map(r => entityTile(r, table, count[r.id] || null))
+      : [el("li", { style: "grid-column: 1 / -1" }, emptyBox("Nothing matches."))]));
+    shown.textContent = picked.length === rows.length ? rows.length.toLocaleString()
+      : `${picked.length.toLocaleString()} of ${rows.length.toLocaleString()}`;
+    fillPager(pager, page, pages, to => { page = to; render(); window.scrollTo(0, 0); });
   };
-  filter.addEventListener("input", render);
-  sort.addEventListener("change", render);
+  filter.addEventListener("input", () => { page = 1; render(); });
+  sort.addEventListener("change", () => { page = 1; render(); });
   render();
   show(
     isCondition
       ? pageHead("Health problems", "Illnesses, symptoms and other things about health that studies measure.")
       : pageHead("Treatments", "Medicines, vaccines, supplements and foods that studies test. Researchers call these interventions."),
     el("div", { class: "toolbar" }, filter, sort, shown),
-    grid);
+    grid, pager);
 }
 
 async function findingsPage() {
@@ -902,16 +999,7 @@ async function studiesPage() {
     const pages = Math.max(1, Math.ceil(data.total / PER_PAGE));
     list.replaceChildren(...(data.studies.length ? data.studies.map(studyRow) : [emptyBox("No studies match.")]));
     shown.textContent = plural(data.total, "study", "studies");
-    const go = (to, text, label) => {
-      const b = el("button", { type: "button", class: "button", "aria-label": label }, text);
-      b.disabled = to < 1 || to > pages;
-      b.addEventListener("click", () => { page = to; load(true); });
-      return b;
-    };
-    pager.replaceChildren(...(pages > 1 ? [
-      go(page - 1, "← Newer", "Newer studies"),
-      el("span", { class: "count" }, `Page ${page} of ${pages}`),
-      go(page + 1, "Older →", "Older studies")] : []));
+    fillPager(pager, page, pages, to => { page = to; load(true); }, ["← Newer", "Older →"]);
     if (scroll) window.scrollTo(0, 0);
   };
   let wait;
@@ -943,30 +1031,73 @@ function studyRow(study) {
 }
 
 function about() {
-  const grades = HELP.sure.list;
-  show(
-    pageHead("How it works", "Health Graph collects what published studies found and shows how strong that evidence is."),
-    el("div", { class: "steps" },
-      [["Collect", "We gather new studies from PubMed and ClinicalTrials.gov for each treatment we track."],
-       ["Screen", "A language model reads each summary and keeps the studies that report a result about health."],
-       ["Extract", "It pulls out each finding: what was tested, on what health problem, what happened, with a quote from the study."],
-       ["Check", "Findings whose quote isn't in the study word for word are thrown away. Every finding links back to its study."],
-       ["Weigh", "Findings are grouped per treatment and health problem, and graded by the kind of studies behind them."]]
-        .map(([title, text]) => el("div", { class: "card" }, el("div", { class: "title" }, title), el("p", {}, text)))),
+  const steps = [
+    ["Collect", "We gather published studies from two public sources: the most cited recent trials and reviews on any topic, and studies of the treatments we follow.",
+     "Sources: PubMed and ClinicalTrials.gov"],
+    ["Screen", "A language model reads each study's summary and keeps the ones that tested a medicine, vaccine, peptide, supplement or food on a health problem.",
+     "Surgery, devices, exercise and talking therapies are left out."],
+    ["Extract", "For every result the study reports, it records what was tested, on which health problem, what happened, and the sentence from the study that says so.",
+     "One study can give several findings."],
+    ["Check", "A finding is kept only if its quote appears in the study word for word. Anything the model can't back with the study's own words is thrown away.",
+     "Every finding links to its study, so you can check it too."],
+    ["Weigh", "Findings about the same treatment and health problem are put together and graded by the kinds of study behind them.",
+     "A mouse study never counts the same as many trials combined."],
+  ];
+  const words = {
+    beneficial: "More than half of the studies found it helped.",
+    harmful: "More than half of the studies found it made the problem worse or more likely.",
+    no_effect: "More than half of the studies found no clear difference.",
+    mixed: "No single answer was found by more than half of the studies.",
+  };
+  const rows = pairs => el("div", { class: "rows" }, pairs.map(([term, text]) =>
+    el("div", {}, el("div", { class: "term" }, term), el("div", { class: "text" }, text))));
+  const source = (name, text, href) => el("div", { class: "panel" },
+    el("h3", {}, name), el("p", {}, text),
+    el("a", { href, rel: "noopener", target: "_blank" }, `Visit ${name} →`));
+  show(el("div", { class: "about" },
+    pageHead("How it works", "Health Graph reads published studies, records what each one found, "
+      + "and shows how strong the evidence is. Here is how a study becomes a finding on these pages."),
+
+    el("h2", {}, "From a study to a finding"),
+    el("p", { class: "lead" }, "Every study goes through the same five steps."),
+    el("div", { class: "panel" },
+      el("ol", { class: "timeline" }, steps.map(([title, text, detail]) => el("li", {},
+        el("h3", {}, title), el("p", {}, text), el("p", { class: "detail" }, detail))))),
+
     el("h2", {}, "How sure can we be?"),
-    el("div", { class: "prose" },
-      el("p", {}, HELP.sure.body),
-      el("ul", { class: "plain" }, grades.map(([term, text]) => el("li", { class: "card" },
-        el("div", { class: "title" }, term), el("div", { class: "muted small" }, text)))),
-      el("p", { class: "muted small" }, HELP.sure.foot)),
-    el("h2", {}, "What the words on the arrow mean"),
-    el("div", { class: "prose" }, HELP.arrow.body.map(text => el("p", {}, text))),
+    el("p", { class: "lead" }, HELP.sure.body),
+    el("div", { class: "panel" },
+      rows(Object.values(SURE).map((sure, i) => [
+        [el("span", { class: "meter", role: "img", "aria-label": `${sure.dots} out of 4` },
+           [0, 1, 2, 3].map(d => el("i", { class: d < sure.dots ? "on" : null }))), sure.text],
+        HELP.sure.list[i][1]])),
+      el("p", { class: "foot" }, HELP.sure.foot)),
+
+    el("h2", {}, "How to read a finding"),
+    el("p", { class: "lead" }, HELP.arrow.body[0]),
+    legend(),
+    el("div", { class: "panel" },
+      rows(Object.entries(ARROW).map(([direction, text]) => [
+        el("span", { class: `dir-${direction}` }, text[0].toUpperCase() + text.slice(1)), words[direction]])),
+      el("p", { class: "foot" }, HELP.arrow.body[2])),
+
+    el("h2", {}, "Kinds of study"),
+    el("p", { class: "lead" }, "Each study is labelled with how it was done, from the strongest kinds of evidence to the weakest."),
+    el("div", { class: "panel" }, rows(HELP.design.list)),
+
+    el("h2", {}, "Where the studies come from"),
+    el("div", { class: "two" },
+      source("PubMed", "The US National Library of Medicine's index of published medical research.", "https://pubmed.ncbi.nlm.nih.gov/"),
+      source("ClinicalTrials.gov", "The public register of clinical trials. We read trials that have posted their results.", "https://clinicaltrials.gov/")),
+
     el("h2", {}, "Limits"),
-    el("div", { class: "notice prose" },
-      el("p", { style: "margin-top: 0" }, el("strong", {}, "This is not medical advice. "),
+    el("div", { class: "notice prose" }, el("ul", {},
+      el("li", {}, el("strong", {}, "This is not medical advice. "),
         "It shows what studies found, not what anyone should do. Always talk to a doctor before taking any medicine or supplement."),
-      el("p", { style: "margin-bottom: 0" }, "A computer reads the studies, so it can make mistakes. We test it against studies checked by hand, "
-        + "and every finding shows the study's own words so you can check it yourself.")));
+      el("li", {}, el("strong", {}, "A computer reads the studies, so it can make mistakes. "),
+        "We test it against studies checked by hand, and every finding shows the study's own words so you can check it yourself."),
+      el("li", {}, el("strong", {}, "It reads summaries, not whole papers. "),
+        "Details that only appear in the full text can be missed.")))));
 }
 
 async function search(text) {
@@ -1119,15 +1250,20 @@ async function route() {
   for (const a of document.querySelectorAll("[data-nav]")) {
     if (a.dataset.nav === section) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
+  let page = home;  // which shows its own loading screen
+  if (parts[0] === "search" && parts[1]) { input.value = parts[1]; page = () => search(parts[1]); }
+  else if ((parts[0] === "condition" || parts[0] === "intervention") && parts[1]) page = () => entity(parts[0], parts[1]);
+  else if (parts[0] === "claims" && parts[2]) page = () => claims(parts[1], parts[2]);
+  else if (PAGES[parts[0]]) page = PAGES[parts[0]];
+  // A page that isn't ready in a moment says that it is loading.
+  const slow = page !== home && setTimeout(() => show(loading()), 150);
   try {
-    if (parts[0] === "search" && parts[1]) { input.value = parts[1]; await search(parts[1]); }
-    else if ((parts[0] === "condition" || parts[0] === "intervention") && parts[1]) await entity(parts[0], parts[1]);
-    else if (parts[0] === "claims" && parts[2]) await claims(parts[1], parts[2]);
-    else if (PAGES[parts[0]]) await PAGES[parts[0]]();
-    else { input.value = ""; await home(); }
+    await page();
     if (parts[0] !== "search") { input.value = ""; window.scrollTo(0, 0); }
   } catch (error) {
     show(emptyBox(error.message));
+  } finally {
+    clearTimeout(slow);
   }
 }
 
