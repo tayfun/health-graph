@@ -1198,11 +1198,12 @@ labelTheme();
     [[["C", 0, 1], ["C", S, 0.5], ["C", S, -0.5], ["C", 0, -1], ["N", -S, -0.5], ["C", -S, 0.5],
       ["C", 0, 2], ["O", -S, 2.5], ["O", S, 2.5]],
      AROMATIC + "0-6 6=7 6-8"],
-  ].map(([atoms, bonds]) => {
+  ].map(([atoms, bonds], index) => {
     // Centre each on its middle, so it turns about itself.
     const mx = atoms.reduce((sum, a) => sum + a[1], 0) / atoms.length;
     const my = atoms.reduce((sum, a) => sum + a[2], 0) / atoms.length;
     return {
+      name: ["Aspirin", "Paracetamol", "Ibuprofen", "Metformin", "Caffeine", "Creatine", "Niacin"][index],
       atoms: atoms.map(([element, x, y]) => ({ element, x: x - mx, y: y - my })),
       bonds: bonds.trim().split(" ").map(b => {
         const [a, c] = b.split(/[-=]/).map(Number);
@@ -1211,14 +1212,17 @@ labelTheme();
     };
   });
 
-  const BOND = 34, FOCAL = 600, NEAR = -40, FAR = 1100;  // pixels at depth 0
-  const RADIUS = { C: 7, N: 7.6, O: 7.6 };
+  const BOND = 50, FOCAL = 600, NEAR = -40, FAR = 1100;  // pixels at depth 0
+  const RADIUS = { C: 10, N: 11, O: 11 };
   const COLOURS = {
     light: { C: "#66747f", N: "#3f74d6", O: "#d9534a", bond: [112, 126, 137], bg: [246, 247, 249] },
     dark: { C: "#8d9ca7", N: "#7ca7f6", O: "#f07a6e", bond: [118, 134, 146], bg: [14, 20, 24] },
   };
+  const TEXT = { light: [20, 32, 43], dark: [231, 237, 241]
+  };
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   let width = 0, height = 0, ratio = 1, theme = null, colours = null, sprites = {}, items = [], last = 0;
+  let held = null;  // the molecule being dragged, with where the pointer last was
   const rand = (low, high) => low + Math.random() * (high - low);
 
   // A shaded ball for each element, drawn once per theme and stamped for every atom.
@@ -1239,14 +1243,14 @@ labelTheme();
     }
   }
 
-  function halfWidth(z) { return (width / 2) * (FOCAL + z) / FOCAL + 5 * BOND; }
-  function halfHeight(z) { return (height / 2) * (FOCAL + z) / FOCAL + 5 * BOND; }
+  function halfWidth(z) { return (width / 2) * (FOCAL + z) / FOCAL + 4 * BOND; }
+  function halfHeight(z) { return (height / 2) * (FOCAL + z) / FOCAL + 4 * BOND; }
 
   function resize() {
     ratio = Math.min(devicePixelRatio || 1, 2);
     width = innerWidth; height = innerHeight;
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-    const wanted = Math.max(8, Math.min(24, Math.round(width * height / 70000)));
+    const wanted = Math.max(6, Math.min(16, Math.round(width * height / 120000)));
     while (items.length > wanted) items.pop();
     while (items.length < wanted) {
       const z = rand(NEAR, FAR);
@@ -1288,13 +1292,13 @@ labelTheme();
       const clear = 1 - 0.78 * haze;
       const mid = FOCAL / (FOCAL + item.z);
       ctx.strokeStyle = `rgb(${colours.bond.map((v, i) => Math.round(colours.bg[i] + (v - colours.bg[i]) * clear)).join(", ")})`;
-      ctx.lineWidth = 3.4 * mid;
+      ctx.lineWidth = 4.8 * mid;
       ctx.beginPath();
       for (const bond of item.shape.bonds) {
         const p = points[bond.a], q = points[bond.b];
         if (!bond.double) { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); continue; }
         const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-        const ox = -(q.y - p.y) / length * 3 * mid, oy = (q.x - p.x) / length * 3 * mid;
+        const ox = -(q.y - p.y) / length * 4.2 * mid, oy = (q.x - p.x) / length * 4.2 * mid;
         ctx.moveTo(p.x + ox, p.y + oy); ctx.lineTo(q.x + ox, q.y + oy);
         ctx.moveTo(p.x - ox, p.y - oy); ctx.lineTo(q.x - ox, q.y - oy);
       }
@@ -1308,13 +1312,70 @@ labelTheme();
         ctx.drawImage(sprites[p.element], p.x - r, p.y - r, r * 2, r * 2);
       }
       ctx.globalAlpha = 1;
+      // Its name hangs below it at the same depth: smaller and hazier further away.
+      const low = Math.max(...points.map(p => p.y + RADIUS[p.element] * p.scale));
+      item.sx = width / 2 + item.x * mid; item.sy = height / 2 + item.y * mid;
+      item.reach = Math.max(...points.map(p => Math.hypot(p.x - item.sx, p.y - item.sy))) + 14 * mid;
+      ctx.font = `600 ${Math.round(17 * mid * 10) / 10}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillStyle = `rgb(${TEXT[theme].map((v, i) => Math.round(colours.bg[i] + (v - colours.bg[i]) * clear)).join(", ")})`;
+      ctx.fillText(item.shape.name, item.sx, low + 10 * mid);
     }
   }
+
+  // The nearest molecule under a point of the window, if any.
+  function under(x, y) {
+    return items.filter(item => Math.hypot(x - item.sx, y - item.sy) < item.reach)
+      .sort((p, q) => p.z - q.z)[0];
+  }
+  // Molecules lie behind the page, so one can be grabbed only where nothing that
+  // can be clicked or read as a card covers it.
+  const COVERED = "a, button, input, select, textarea, label, .topbar, .card, .stat, .pop, .site-footer";
+  addEventListener("pointerdown", event => {
+    if (event.pointerType !== "mouse" || event.button !== 0 || event.target.closest?.(COVERED)) return;
+    const item = under(event.clientX, event.clientY);
+    if (!item) return;
+    event.preventDefault();  // no text selection while dragging
+    held = { item, x: event.clientX, y: event.clientY, at: performance.now() };
+    item.vx = item.vy = 0;
+    document.documentElement.style.cursor = "grabbing";
+  });
+  addEventListener("pointermove", event => {
+    if (event.pointerType !== "mouse") return;
+    if (!held) {
+      const free = !event.target.closest?.(COVERED) && under(event.clientX, event.clientY);
+      document.documentElement.style.cursor = free ? "grab" : "";
+      return;
+    }
+    const { item } = held, depth = (FOCAL + item.z) / FOCAL, now = performance.now();
+    const dx = (event.clientX - held.x) * depth, dy = (event.clientY - held.y) * depth;
+    const dt = Math.max((now - held.at) / 1000, 0.008);
+    item.x += dx; item.y += dy;
+    // Remember how fast it is moving, so that letting go throws it.
+    item.vx = 0.6 * item.vx + 0.4 * dx / dt; item.vy = 0.6 * item.vy + 0.4 * dy / dt;
+    item.turn[2] += dx / (BOND * 8);
+    held.x = event.clientX; held.y = event.clientY; held.at = now;
+    if (still.matches) draw();
+  });
+  const release = () => {
+    if (!held) return;
+    // Held still before letting go, it stays put rather than flying off.
+    if (performance.now() - held.at > 120) held.item.vx = held.item.vy = 0;
+    const speed = Math.hypot(held.item.vx, held.item.vy);
+    if (speed > 900) { held.item.vx *= 900 / speed; held.item.vy *= 900 / speed; }
+    held = null;
+    document.documentElement.style.cursor = "";
+  };
+  addEventListener("pointerup", release);
+  addEventListener("pointercancel", release);
 
   function frame(now) {
     const dt = Math.min((now - last) / 1000 || 0, 0.05);
     last = now;
     for (const item of items) {
+      if (held?.item === item) continue;
+      // A thrown one slows to a drift.
+      if (Math.hypot(item.vx, item.vy) > 8) { item.vx *= 1 - 1.6 * dt; item.vy *= 1 - 1.6 * dt; }
       item.x += item.vx * dt; item.y += item.vy * dt; item.z += item.vz * dt;
       item.turn = item.turn.map((angle, i) => angle + item.spin[i] * dt);
       if (item.z < NEAR || item.z > FAR) item.vz = -item.vz;
