@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Health Graph</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%231a8a93'/><stop offset='1' stop-color='%230b4a50'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='url(%23g)'/><g color='white'><path d='M16 7 23.8 11.5v9L16 25l-7.8-4.5v-9Z' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linejoin='round' opacity='0.5'/><path d='M16 16V7M16 16l7.8 4.5M16 16l-7.8 4.5' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round'/><g fill='currentColor'><circle cx='16' cy='16' r='2.9'/><circle cx='16' cy='7' r='2.5'/><circle cx='23.8' cy='20.5' r='2.5'/><circle cx='8.2' cy='20.5' r='2.5'/></g></g></svg>">
 <script>
   try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
 </script>
@@ -63,13 +64,16 @@
   .topbar .wrap { display: flex; align-items: center; gap: 28px; min-height: var(--nav-h); }
   .brand {
     display: inline-flex; align-items: center; gap: 10px; flex: none;
-    color: var(--text); text-decoration: none; font-weight: 700; font-size: 1.08rem; letter-spacing: -0.01em;
+    color: var(--text); text-decoration: none; font-weight: 500; font-size: 1.18rem; letter-spacing: -0.025em;
   }
+  .brand .word { color: var(--accent); }
+  .brand .word b { font-weight: 750; color: var(--text); }
   .brand .mark {
-    width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
-    background: var(--brand); color: var(--brand-ink);
+    width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 82%, white), color-mix(in srgb, var(--brand) 88%, black));
+    color: var(--brand-ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), var(--shadow-sm);
   }
-  .brand .mark svg { width: 18px; height: 18px; }
+  .brand .mark svg { width: 28px; height: 28px; }
   .nav { display: flex; gap: 2px; }
   .nav a {
     padding: 8px 12px; border-radius: 8px; color: var(--muted); text-decoration: none;
@@ -369,8 +373,8 @@
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="#/" aria-label="Health Graph, home">
-      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="19" cy="16" r="2.2"/><path d="M6.4 15.3 10.7 8M13.4 8l4.3 6.1M7.2 17.2h9.6"/></svg></span>
-      Health Graph
+      <span class="mark" aria-hidden="true"><svg viewBox="3 3 26 26"><path d="M16 7 23.8 11.5v9L16 25l-7.8-4.5v-9Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" opacity="0.5"/><path d="M16 16V7M16 16l7.8 4.5M16 16l-7.8 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><g fill="currentColor"><circle cx="16" cy="16" r="2.9"/><circle cx="16" cy="7" r="2.5"/><circle cx="23.8" cy="20.5" r="2.5"/><circle cx="8.2" cy="20.5" r="2.5"/></g></svg></span>
+      <span class="word"><b>Health</b>Graph</span>
     </a>
     <nav class="nav" aria-label="Main">
       <a href="#/conditions" data-nav="conditions">Health problems</a>
