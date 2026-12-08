@@ -318,7 +318,7 @@ def duplicates(db: Surreal, llm) -> list[dict[str, Any]]:
                 if linker.find(name) in (None, linker.find(group.keep)):
                     continue
                 suggestions.append({"merge": name, "into": group.keep, "reason": group.reason})
-                print(f'uv run python -m pipelines.run merge "{name}" --into "{group.keep}"'
+                print(f'uv run --env-file .env python -m pipelines.run merge "{name}" --into "{group.keep}"'
                       f"   # {group.reason}", flush=True)
     return suggestions
 

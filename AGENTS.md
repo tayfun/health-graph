@@ -17,7 +17,7 @@
 
 - Install with `uv sync`. Run `uv run pytest` and `uv run ruff check .` before committing.
 - Tests use the embedded in-memory database and a stand-in for the language model, so they need no network or credentials.
-- Pipeline steps run with `uv run python -m pipelines.run <step>`; see the README.
+- Pipeline steps run with `uv run --env-file .env python -m pipelines.run <step>`; see the README.
 - Bump `VERSION` in `extract/prompts.py` whenever a prompt changes.
 
 ## Project

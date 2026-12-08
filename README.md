@@ -43,16 +43,22 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or later.
 uv sync
 ```
 
+Settings are read from a `.env` file, which the commands below load with `--env-file .env`. Nothing loads it otherwise, so a command run without the flag uses the defaults. Create it once from the example:
+
+```bash
+cp .env.example .env
+```
+
 ```bash
 uv run pytest
 ```
 
-By default the pipeline uses an embedded SurrealDB file at `data/health-graph.db`, so no database server is needed. Each step is safe to re-run. If a hosted database drops the connection mid-run, the statement that was under way is tried again with growing waits, for about eight minutes in all, before the run fails.
+As the example file comes, the pipeline uses an embedded SurrealDB file at `data/health-graph.db`, so no database server is needed. To use a hosted database, set `HG_DB_URL`, `HG_DB_USER` and `HG_DB_PASS` in `.env` (see Configuration below). Each step is safe to re-run. If a hosted database drops the connection mid-run, the statement that was under way is tried again with growing waits, for about eight minutes in all, before the run fails.
 
 One command runs every step in order: schema, seed, ingest, mesh, triage, extract, describe and aggregate.
 
 ```bash
-uv run python -m pipelines.run all --top 500
+uv run --env-file .env python -m pipelines.run all --top 500
 ```
 
 With `--top` it ingests the most cited recent studies on any topic; without it, it searches for the seeded interventions, `--limit` studies from each search. Either way it then triages, extracts and describes everything that is waiting, not only what this run ingested; `--limit` does not hold those steps back here.
@@ -91,15 +97,15 @@ Database
 The numbers above are an example. Triage, extract and describe cover any backlog from earlier runs, and with `--redo` every study extracted by an older prompt, so check `stats` first if model cost matters. The steps are described one by one below.
 
 ```bash
-uv run python -m pipelines.run schema
+uv run --env-file .env python -m pipelines.run schema
 ```
 
 ```bash
-uv run python -m pipelines.run seed
+uv run --env-file .env python -m pipelines.run seed
 ```
 
 ```bash
-uv run python -m pipelines.run ingest --limit 50
+uv run --env-file .env python -m pipelines.run ingest --limit 50
 ```
 
 For each intervention, ingest adds up to `--limit` studies from each of four searches, skipping studies already stored:
@@ -114,7 +120,7 @@ Each run reaches further back than the last, since stored studies are skipped. `
 To ingest without a list of interventions or diseases, ask for the most important recent studies on any topic:
 
 ```bash
-uv run python -m pipelines.run ingest --top 500
+uv run --env-file .env python -m pipelines.run ingest --top 500
 ```
 
 This takes every PubMed meta-analysis, systematic review and randomised trial from the last three years (about 200,000; `--days` changes the span), ranks them by citations per year from iCite, and stores the top 500 that aren't stored yet. The next run takes the next 500. The first run looks up a citation rate for every candidate, which takes around ten minutes; the rates are kept in `data/raw/icite/` for two weeks. Triage then drops studies whose intervention is out of scope, such as surgery, devices, exercise or psychological therapy.
@@ -122,23 +128,23 @@ This takes every PubMed meta-analysis, systematic review and randomised trial fr
 Studies are stored with their MeSH terms, the standard index terms PubMed and ClinicalTrials.gov file them under. Papers get theirs some time after they appear, so `mesh` fetches the terms for stored studies that have none:
 
 ```bash
-uv run python -m pipelines.run mesh
+uv run --env-file .env python -m pipelines.run mesh
 ```
 
 Triage, extraction and describe call the Claude API and need `ANTHROPIC_API_KEY` to be set.
 
 ```bash
-uv run python -m pipelines.run triage --limit 100
+uv run --env-file .env python -m pipelines.run triage --limit 100
 ```
 
 ```bash
-uv run python -m pipelines.run extract --limit 100
+uv run --env-file .env python -m pipelines.run extract --limit 100
 ```
 
 After the extraction prompt changes (its `VERSION` in `extract/prompts.py`), re-extract studies done by an older version with `--redo`, then run `aggregate`, which also removes conditions that no claim uses any more:
 
 ```bash
-uv run python -m pipelines.run extract --redo --limit 100
+uv run --env-file .env python -m pipelines.run extract --redo --limit 100
 ```
 
 Both print a line per study with its title and outcome. Each line has a fold mark (▸ folded, ▾ unfolded); press `d` while they run to unfold or fold each study's abstract and the model's reason, or pass `--details` to start unfolded.
@@ -148,29 +154,29 @@ Extraction creates the interventions and conditions it meets, under a generic na
 Seeded interventions and conditions come with plain-language descriptions, and `describe` asks the model to explain each new one in words a 10-year-old can follow, for the search page:
 
 ```bash
-uv run python -m pipelines.run describe
+uv run --env-file .env python -m pipelines.run describe
 ```
 
 ```bash
-uv run python -m pipelines.run aggregate
+uv run --env-file .env python -m pipelines.run aggregate
 ```
 
 Studies name the same condition or intervention in different ways, which splits its evidence, and MeSH terms only catch some of it. `duplicates` asks the model which conditions, and which interventions, look like the same one and prints a `merge` command for each, changing nothing:
 
 ```bash
-uv run python -m pipelines.run duplicates
+uv run --env-file .env python -m pipelines.run duplicates
 ```
 
 Run the ones you agree with. A merge moves the claims, keeps the old name as a synonym so later extractions land on the kept one, and recomputes the links. It works for interventions too. Seeded ones can't be merged away; to make a name a synonym of one, add it in `ontology/seeds.json` and run `seed`.
 
 ```bash
-uv run python -m pipelines.run merge "Seizures" --into "Epilepsy"
+uv run --env-file .env python -m pipelines.run merge "Seizures" --into "Epilepsy"
 ```
 
 Then start the API and search page at http://localhost:8000:
 
 ```bash
-uv run uvicorn api.app:app
+uv run --env-file .env uvicorn api.app:app
 ```
 
 ### Publishing the site
@@ -178,7 +184,7 @@ uv run uvicorn api.app:app
 Run locally, the page gets its data from the API, which reads SurrealDB. The public site on GitHub Pages has no server, so `export` asks the API every question the page can need and saves the answers as JSON files, together with a copy of the page marked to read them:
 
 ```bash
-uv run python -m pipelines.run export --out site
+uv run --env-file .env python -m pipelines.run export --out site
 ```
 
 ```bash
@@ -205,6 +211,8 @@ uv run --env-file .env python -m evals.extraction --runs 3
 `--runs` repeats the test to measure how stable the output is, `--model` tries another model, and `--only` limits it to some studies. Each run's claims are saved under `data/evals/`. The expected findings are judgement calls; correct them in the JSON file when they are wrong.
 
 ### Configuration
+
+Set these in `.env`, or in the environment.
 
 | Variable | Purpose | Default |
 |---|---|---|
