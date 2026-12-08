@@ -47,6 +47,8 @@
     font: 16px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   }
+  /* Drug molecules drifting behind the page, drawn by the script at the end. */
+  #molecules { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: 0.42; }
   a { color: var(--accent); text-underline-offset: 2px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .wrap { max-width: var(--wide); margin: 0 auto; padding: 0 24px; }
@@ -322,6 +324,7 @@
 </style>
 </head>
 <body>
+<canvas id="molecules" aria-hidden="true"></canvas>
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="#/" aria-label="Health Graph, home">
@@ -784,6 +787,9 @@ async function home() {
   const count = counts.condition;
   const popular = [...terms.condition].filter(c => count[c.id])
     .sort((a, b) => count[b.id].studies - count[a.id].studies || a.name.localeCompare(b.name)).slice(0, 14);
+  const studied = counts.intervention;
+  const treatments = terms.intervention.filter(t => studied[t.id])
+    .sort((a, b) => studied[b.id].studies - studied[a.id].studies || a.name.localeCompare(b.name)).slice(0, 18);
   show(
     el("section", { class: "hero" },
       el("h1", {}, "What does the research actually say?"),
@@ -800,8 +806,8 @@ async function home() {
     sectionHead("Most-studied health problems", "#/conditions", "All health problems →", helpButton("condition", "health problem")),
     el("div", { class: "chips" }, popular.map(c => el("a", { class: "chip", href: `#/condition/${c.id}` },
       c.name, el("small", {}, plural(count[c.id].studies, "study", "studies"))))),
-    sectionHead("Treatments we track", "#/treatments", "All treatments →", helpButton("intervention", "treatment")),
-    el("ul", { class: "plain grid" }, terms.intervention.map(row => entityTile(row, "intervention", counts.intervention[row.id] || null))),
+    sectionHead("Most-studied treatments", "#/treatments", "All treatments →", helpButton("intervention", "treatment")),
+    el("ul", { class: "plain grid" }, treatments.map(row => entityTile(row, "intervention", studied[row.id]))),
     sectionHead("New findings", "#/findings", "All findings →"),
     el("p", { class: "lead" }, "Things scientists have only recently started to find. They might change as more studies come out."),
     emerging.length ? [legend(), el("ul", { class: "plain" }, emerging.slice(0, 5).map(linkCard))]
@@ -1150,6 +1156,187 @@ themeButton.addEventListener("click", () => {
 });
 darkQuery.addEventListener("change", labelTheme);
 labelTheme();
+
+// ---------------------------------------------------------------------------
+// Background: drug molecules drifting and tumbling in space
+// ---------------------------------------------------------------------------
+
+// Each molecule is its skeletal structure (hydrogens left out, as chemists draw
+// them): atoms as [element, x, y] in bond lengths, and bonds as "a-b" or "a=b".
+(function molecules() {
+  const canvas = document.getElementById("molecules");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const S = Math.sqrt(3) / 2;
+  const RING = [["C", 0, 1], ["C", S, 0.5], ["C", S, -0.5], ["C", 0, -1], ["C", -S, -0.5], ["C", -S, 0.5]];
+  const AROMATIC = "0=1 1-2 2=3 3-4 4=5 5-0 ";
+  const SHAPES = [
+    // Aspirin
+    [[...RING, ["C", 0, 2], ["O", -S, 2.5], ["O", S, 2.5], ["O", 2 * S, 1], ["C", 3 * S, 0.5], ["O", 3 * S, -0.5], ["C", 4 * S, 1]],
+     AROMATIC + "0-6 6=7 6-8 1-9 9-10 10=11 10-12"],
+    // Paracetamol
+    [[...RING, ["O", 0, 2], ["N", 0, -2], ["C", S, -2.5], ["O", S, -3.5], ["C", 2 * S, -2]],
+     AROMATIC + "0-6 3-7 7-8 8=9 8-10"],
+    // Ibuprofen
+    [[...RING, ["C", 0, 2], ["C", -S, 2.5], ["C", S, 2.5], ["O", S, 3.5], ["O", 2 * S, 2],
+      ["C", 0, -2], ["C", S, -2.5], ["C", S, -3.5], ["C", 2 * S, -2]],
+     AROMATIC + "0-6 6-7 6-8 8=9 8-10 3-11 11-12 12-13 12-14"],
+    // Metformin
+    [[["N", 0, 0], ["C", -S, 0.5], ["C", 0, -1], ["C", S, 0.5], ["N", S, 1.5], ["N", 2 * S, 0],
+      ["C", 3 * S, 0.5], ["N", 3 * S, 1.5], ["N", 4 * S, 0]],
+     "0-1 0-2 0-3 3=4 3-5 5-6 6=7 6-8"],
+    // Caffeine: a six-ring and a five-ring sharing one side
+    [[["C", 0, 1], ["C", S, 0.5], ["C", S, -0.5], ["N", 0, -1], ["C", -S, -0.5], ["N", -S, 0.5],
+      ["N", 1.817, 0.809], ["C", 2.405, 0], ["N", 1.817, -0.809],
+      ["O", 0, 2], ["O", -2 * S, -1], ["C", -2 * S, 1], ["C", 0, -2], ["C", 2.126, 1.76]],
+     "0-1 1=2 2-3 3-4 4-5 5-0 1-6 6-7 7=8 8-2 0=9 4=10 5-11 3-12 6-13"],
+    // Creatine
+    [[["N", 0, 0], ["C", 0, -1], ["C", -S, 0.5], ["N", -S, 1.5], ["N", -2 * S, 0],
+      ["C", S, 0.5], ["C", 2 * S, 0], ["O", 2 * S, -1], ["O", 3 * S, 0.5]],
+     "0-1 0-2 2=3 2-4 0-5 5-6 6=7 6-8"],
+    // Niacin (vitamin B3)
+    [[["C", 0, 1], ["C", S, 0.5], ["C", S, -0.5], ["C", 0, -1], ["N", -S, -0.5], ["C", -S, 0.5],
+      ["C", 0, 2], ["O", -S, 2.5], ["O", S, 2.5]],
+     AROMATIC + "0-6 6=7 6-8"],
+  ].map(([atoms, bonds]) => {
+    // Centre each on its middle, so it turns about itself.
+    const mx = atoms.reduce((sum, a) => sum + a[1], 0) / atoms.length;
+    const my = atoms.reduce((sum, a) => sum + a[2], 0) / atoms.length;
+    return {
+      atoms: atoms.map(([element, x, y]) => ({ element, x: x - mx, y: y - my })),
+      bonds: bonds.trim().split(" ").map(b => {
+        const [a, c] = b.split(/[-=]/).map(Number);
+        return { a, b: c, double: b.includes("=") };
+      }),
+    };
+  });
+
+  const BOND = 34, FOCAL = 600, NEAR = -40, FAR = 1100;  // pixels at depth 0
+  const RADIUS = { C: 7, N: 7.6, O: 7.6 };
+  const COLOURS = {
+    light: { C: "#66747f", N: "#3f74d6", O: "#d9534a", bond: [112, 126, 137], bg: [246, 247, 249] },
+    dark: { C: "#8d9ca7", N: "#7ca7f6", O: "#f07a6e", bond: [118, 134, 146], bg: [14, 20, 24] },
+  };
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let width = 0, height = 0, ratio = 1, theme = null, colours = null, sprites = {}, items = [], last = 0;
+  const rand = (low, high) => low + Math.random() * (high - low);
+
+  // A shaded ball for each element, drawn once per theme and stamped for every atom.
+  function drawSprites() {
+    theme = isDark() ? "dark" : "light";
+    colours = COLOURS[theme];
+    for (const element of ["C", "N", "O"]) {
+      const ball = document.createElement("canvas");
+      ball.width = ball.height = 64;
+      const c = ball.getContext("2d");
+      const shade = c.createRadialGradient(23, 20, 2, 32, 32, 32);
+      shade.addColorStop(0, `color-mix(in srgb, ${colours[element]} 45%, white)`);
+      shade.addColorStop(0.55, colours[element]);
+      shade.addColorStop(1, `color-mix(in srgb, ${colours[element]} 62%, black)`);
+      c.fillStyle = shade;
+      c.beginPath(); c.arc(32, 32, 31, 0, Math.PI * 2); c.fill();
+      sprites[element] = ball;
+    }
+  }
+
+  function halfWidth(z) { return (width / 2) * (FOCAL + z) / FOCAL + 5 * BOND; }
+  function halfHeight(z) { return (height / 2) * (FOCAL + z) / FOCAL + 5 * BOND; }
+
+  function resize() {
+    ratio = Math.min(devicePixelRatio || 1, 2);
+    width = innerWidth; height = innerHeight;
+    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+    const wanted = Math.max(8, Math.min(24, Math.round(width * height / 70000)));
+    while (items.length > wanted) items.pop();
+    while (items.length < wanted) {
+      const z = rand(NEAR, FAR);
+      items.push({
+        shape: SHAPES[items.length % SHAPES.length], z,
+        x: rand(-1, 1) * halfWidth(z), y: rand(-1, 1) * halfHeight(z),
+        vx: rand(-7, 7), vy: rand(-5, 5), vz: rand(-5, 5),
+        turn: [rand(0, 6.28), rand(0, 6.28), rand(0, 6.28)],
+        spin: [rand(-0.22, 0.22), rand(-0.22, 0.22), rand(-0.12, 0.12)],
+      });
+    }
+    if (still.matches) draw();
+  }
+
+  function draw() {
+    if (theme !== (isDark() ? "dark" : "light")) drawSprites();
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.lineCap = "round";
+    const [br, bgc, bb] = colours.bg;
+    const background = `rgb(${br}, ${bgc}, ${bb})`;
+    // Far ones first, so nearer ones cover them.
+    for (const item of [...items].sort((p, q) => q.z - p.z)) {
+      // It rocks towards and away from the viewer rather than turning right over,
+      // so it is never seen edge-on, as a line; and it spins freely in its own plane.
+      const angles = [0.7 * Math.sin(item.turn[0]), 0.7 * Math.sin(item.turn[1]), item.turn[2]];
+      const [sa, sb, sc] = angles.map(Math.sin), [ca, cb, cc] = angles.map(Math.cos);
+      // Each atom lies flat (z = 0), so only two columns of the rotation are needed.
+      const points = item.shape.atoms.map(atom => {
+        const x = atom.x * BOND, y = atom.y * BOND;
+        const wx = item.x + x * cb * cc - y * cb * sc;
+        const wy = item.y + x * (sa * sb * cc + ca * sc) + y * (ca * cc - sa * sb * sc);
+        const wz = item.z + x * (sa * sc - ca * sb * cc) + y * (ca * sb * sc + sa * cc);
+        const scale = FOCAL / (FOCAL + Math.max(wz, NEAR - 200));
+        return { element: atom.element, x: width / 2 + wx * scale, y: height / 2 + wy * scale, z: wz, scale };
+      });
+      // Distance fades a molecule into the background, like haze.
+      const haze = Math.min(1, Math.max(0, (item.z - NEAR) / (FAR - NEAR)));
+      const clear = 1 - 0.78 * haze;
+      const mid = FOCAL / (FOCAL + item.z);
+      ctx.strokeStyle = `rgb(${colours.bond.map((v, i) => Math.round(colours.bg[i] + (v - colours.bg[i]) * clear)).join(", ")})`;
+      ctx.lineWidth = 3.4 * mid;
+      ctx.beginPath();
+      for (const bond of item.shape.bonds) {
+        const p = points[bond.a], q = points[bond.b];
+        if (!bond.double) { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); continue; }
+        const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+        const ox = -(q.y - p.y) / length * 3 * mid, oy = (q.x - p.x) / length * 3 * mid;
+        ctx.moveTo(p.x + ox, p.y + oy); ctx.lineTo(q.x + ox, q.y + oy);
+        ctx.moveTo(p.x - ox, p.y - oy); ctx.lineTo(q.x - ox, q.y - oy);
+      }
+      ctx.stroke();
+      for (const p of [...points].sort((m, n) => n.z - m.z)) {
+        const r = RADIUS[p.element] * p.scale;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = background;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = clear;
+        ctx.drawImage(sprites[p.element], p.x - r, p.y - r, r * 2, r * 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000 || 0, 0.05);
+    last = now;
+    for (const item of items) {
+      item.x += item.vx * dt; item.y += item.vy * dt; item.z += item.vz * dt;
+      item.turn = item.turn.map((angle, i) => angle + item.spin[i] * dt);
+      if (item.z < NEAR || item.z > FAR) item.vz = -item.vz;
+      // One that drifts off an edge comes back in from the opposite one.
+      const w = halfWidth(item.z), h = halfHeight(item.z);
+      if (Math.abs(item.x) > w) item.x = -Math.sign(item.x) * w;
+      if (Math.abs(item.y) > h) item.y = -Math.sign(item.y) * h;
+    }
+    draw();
+    if (!still.matches) requestAnimationFrame(frame);
+  }
+
+  addEventListener("resize", resize);
+  // Without motion the picture is drawn once, and again when the theme changes.
+  new MutationObserver(() => { if (still.matches) draw(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  darkQuery.addEventListener("change", () => { if (still.matches) draw(); });
+  still.addEventListener("change", () => { if (!still.matches) requestAnimationFrame(frame); });
+  drawSprites();
+  resize();
+  if (!still.matches) requestAnimationFrame(frame);
+})();
 
 window.addEventListener("hashchange", route);
 route();
