@@ -36,13 +36,11 @@ async def lifespan(app: FastAPI):
         return
     app.state.reconnect = lambda: _open(app)
     _open(app)
-    stop = threading.Event()
     if CACHE_SECONDS > 0:
-        threading.Thread(target=_keep_warm, args=(app, stop), daemon=True).start()
+        threading.Thread(target=_warm, args=(app,), daemon=True).start()
     try:
         yield
     finally:
-        stop.set()
         app.state.connection.close()
 
 
@@ -72,30 +70,23 @@ def plain(value: Any) -> Any:
     return value
 
 
-def _keep_warm(app: FastAPI, stop: threading.Event) -> None:
-    """Ask the database for what the main pages need: at the start, so the first
-    visitor doesn't wait for it, and again shortly before the answers would be
-    dropped, for as long as somebody is using the site."""
-    state = app.state
-    state.asked_at = time.monotonic()
-    while True:
-        if time.monotonic() - state.asked_at < CACHE_SECONDS:
-            for fn, *args in ((repo.counts,), (repo.list_entities, "intervention"),
-                              (repo.list_entities, "condition"), (repo.emerging_links,),
-                              (repo.term_counts,), (repo.all_links,),
-                              (repo.studies_with_findings,)):
-                try:
-                    _query(state, fn, *args, fresh=True)
-                except (SurrealError, OSError) as error:
-                    # The request that needs it will ask again.
-                    print(f"could not load {fn.__name__} ahead of time: {error}", flush=True)
-                    break
-        if stop.wait(CACHE_SECONDS * 0.8):
+def _warm(app: FastAPI) -> None:
+    """Ask the database for what the main pages need, so the first visitor doesn't
+    wait for it. This happens once: afterwards an answer is only fetched again when
+    somebody asks for it and it has grown old, to spare a small database."""
+    for fn, *args in ((repo.counts,), (repo.list_entities, "intervention"),
+                      (repo.list_entities, "condition"), (repo.emerging_links,),
+                      (repo.term_counts,), (repo.all_links,),
+                      (repo.studies_with_findings,)):
+        try:
+            _query(app.state, fn, *args)
+        except (SurrealError, OSError) as error:
+            # The request that needs it will ask again.
+            print(f"could not load {fn.__name__} ahead of time: {error}", flush=True)
             return
 
 
 def query(request: Request, fn, *args) -> Any:
-    request.app.state.asked_at = time.monotonic()
     return _query(request.app.state, fn, *args)
 
 
